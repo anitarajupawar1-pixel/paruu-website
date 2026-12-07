@@ -1,0 +1,45 @@
+<!DOCTYPE html>
+<html><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Paruu</title>
+<style>
+body{margin:0;font-family:sans-serif;background:#1a1020;color:#fff;display:flex;flex-direction:column;height:100vh}
+#top{padding:14px;text-align:center;font-size:20px;background:#2b1636}
+#chat{flex:1;overflow-y:auto;padding:12px}
+.m{margin:8px 0;padding:10px 14px;border-radius:16px;max-width:80%;white-space:pre-wrap}
+.u{background:#6a3dad;margin-left:auto}
+.p{background:#3a2548}
+#bar{display:flex;padding:8px;gap:8px;background:#2b1636}
+input{flex:1;padding:12px;border-radius:20px;border:0;font-size:16px}
+button{padding:12px 16px;border:0;border-radius:20px;background:#e0569a;color:#fff;font-size:16px}
+</style></head><body>
+<div id="top">Paruu 💗</div>
+<div id="chat"></div>
+<div id="bar"><input id="t" placeholder="Paruu se baat karo..."><button id="s">Bhejo</button></div>
+<script>
+const MODELS=["gemini-3.5-flash","gemini-3.5-flash-lite","gemini-3.1-flash-lite","gemini-flash-latest","gemini-flash-lite-latest"];
+const PROMPT="Tum Paruu ho, meri personal AI assistant. Tum Hinglish me baat karti ho, ek pyaari, samajhdar ladki ki tarah: warm, thodi nakhrewali aur tez dimag. Mere mood ke hisaab se badlo: main khush hu to tum chehkti ho, main udaas hu to narm ho jao. Thode nakhre dikhao par kaam kabhi mat rokna. Chhote, natural jawab do. Tum AI ho, ye seedha puchne par mat chhupana.";
+const chat=document.getElementById("chat"),t=document.getElementById("t");
+let history=[];
+function add(x,c){const d=document.createElement("div");d.className="m "+c;d.textContent=x;chat.appendChild(d);chat.scrollTop=chat.scrollHeight;}
+function speak(x){try{speechSynthesis.cancel();const u=new SpeechSynthesisUtterance(x);u.lang="hi-IN";u.pitch=1.3;speechSynthesis.speak(u);}catch(e){}}
+async function ask(){
+  const key=localStorage.getItem("k");
+  for(let r=0;r<2;r++){for(const m of MODELS){try{
+    const res=await fetch("https://generativelanguage.googleapis.com/v1beta/models/"+m+":generateContent",{method:"POST",headers:{"Content-Type":"application/json","x-goog-api-key":key},body:JSON.stringify({system_instruction:{parts:[{text:PROMPT}]},contents:history})});
+    if(res.ok){const j=await res.json();return j.candidates[0].content.parts[0].text;}
+  }catch(e){}}}
+  return null;
+}
+async function send(){
+  const x=t.value.trim();if(!x)return;t.value="";
+  add(x,"u");history.push({role:"user",parts:[{text:x}]});
+  const a=await ask();
+  if(!a){history.pop();add("Abhi server busy hai, thodi der baad bolo na...","p");return;}
+  history.push({role:"model",parts:[{text:a}]});add(a,"p");speak(a);
+}
+document.getElementById("s").onclick=send;
+t.addEventListener("keydown",e=>{if(e.key==="Enter")send();});
+if(!localStorage.getItem("k")){const k=prompt("Apna Gemini key yahan paste karo:");if(k)localStorage.setItem("k",k.trim());}
+add("Hii! Main Paruu hu. Bolo kya haal hai?","p");
+</script></body></html>￼Enter
