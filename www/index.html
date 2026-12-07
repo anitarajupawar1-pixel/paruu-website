@@ -18,7 +18,9 @@ button{padding:12px 14px;border:0;border-radius:20px;background:#e0569a;color:#f
 <div id="top">Paruu 💗</div>
 <div id="chat"></div>
 <div id="bar"><button id="mic">🎤</button><button id="hf">🎧</button><button id="mu">🎵</button><button id="vo">✨</button><input id="t" placeholder="Paruu se baat karo..."><button id="s">Bhejo</button></div>
+<script src="memory.js"></script>
 <script>
+let extraMem="";
 const MODELS=["gemini-3.5-flash-lite","gemini-flash-lite-latest","gemini-3.1-flash-lite","gemini-3.6-flash","gemini-3.5-flash"];
 const TTS_MODELS=["gemini-3.1-flash-tts-preview","gemini-2.5-flash-preview-tts","gemini-3.8-flash-lite-tts"];
 const VOICE="Leda";
@@ -119,7 +121,7 @@ async function stream(handle,reset){
   const t0=Date.now();
   for(let r=0;r<2;r++){for(const m of list){try{
     const ac=new AbortController();const to=setTimeout(()=>ac.abort(),8000);
-    const res=await fetch("https://generativelanguage.googleapis.com/v1beta/models/"+m+":streamGenerateContent?alt=sse",{method:"POST",signal:ac.signal,headers:{"Content-Type":"application/json","x-goog-api-key":key},body:JSON.stringify({system_instruction:{parts:[{text:PROMPT}]},contents:history.slice(-12),generationConfig:{maxOutputTokens:300}})});
+    const res=await fetch("https://generativelanguage.googleapis.com/v1beta/models/"+m+":streamGenerateContent?alt=sse",{method:"POST",signal:ac.signal,headers:{"Content-Type":"application/json","x-goog-api-key":key},body:JSON.stringify({system_instruction:{parts:[{text:PROMPT+extraMem}]},contents:history.slice(-12),generationConfig:{maxOutputTokens:300}})});
     clearTimeout(to);
     if(!res.ok)continue;
     reset();
@@ -145,7 +147,7 @@ async function stream(handle,reset){
 async function send(){
   const x=t.value.trim();if(!x)return;t.value="";audio();startAmbient();
   add(x,"u");history.push({role:"user",parts:[{text:x}]});
-  const bubble=add("...","p");
+  const bubble=add("...","p");extraMem=await Mem.recall(x);Mem.save(x);
   let spoken=0;streaming=true;
   function handle(full,end){
     let tx=full;const m=tx.match(TAGRE);
