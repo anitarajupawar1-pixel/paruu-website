@@ -4,7 +4,7 @@
 <title>Paruu</title>
 <style>
 body{margin:0;font-family:sans-serif;background:#1a1020;color:#fff;display:flex;flex-direction:column;height:100vh}
-#top{padding:14px;text-align:center;font-size:20px;background:#2b1636}
+#top{padding:12px;text-align:center;font-size:17px;background:#2b1636}
 #chat{flex:1;overflow-y:auto;padding:12px}
 .m{margin:8px 0;padding:10px 14px;border-radius:16px;max-width:80%;white-space:pre-wrap}
 .u{background:#6a3dad;margin-left:auto}
@@ -19,28 +19,130 @@ button{padding:12px 16px;border:0;border-radius:20px;background:#e0569a;color:#f
 <div id="bar"><button id="mic">🎤</button><input id="t" placeholder="Paruu se baat karo..."><button id="s">Bhejo</button></div>
 <script>
 const MODELS=["gemini-3.5-flash-lite","gemini-flash-lite-latest","gemini-3.1-flash-lite","gemini-3.6-flash","gemini-3.5-flash"];
-const PROMPT="Tum Paruu ho, meri personal AI assistant. Tum Hinglish me baat karti ho, ek pyaari, samajhdar ladki ki tarah: warm, thodi nakhrewali aur tez dimag. Mere mood ke hisaab se badlo: main khush hu to tum chehkti ho, main udaas hu to narm ho jao. Thode nakhre dikhao par kaam kabhi mat rokna. Chhote, natural jawab do. Tum AI ho, ye seedha puchne par mat chhupana.";
-const chat=document.getElementById("chat"),t=document.getElementById("t");
-let history=[];
-const P=(window.Capacitor&&window.Capacitor.Plugins)||{};const SR=P.SpeechRecognition;const TTS=P.TextToSpeech;
-function add(x,c){const d=document.createElement("div");d.className="m "+c;d.textContent=x;chat.appendChild(d);chat.scrollTop=chat.scrollHeight;}
-async function speak(x){x=x.replace(/[\u{1F000}-\u{1FFFF}\u{2600}-\u{27BF}]/gu,"");try{if(TTS){await TTS.stop();await TTS.speak({text:x,lang:"hi-IN",rate:1.0,pitch:1.2,volume:1.0});}else{speechSynthesis.cancel();const u=new SpeechSynthesisUtterance(x);u.lang="hi-IN";speechSynthesis.speak(u);}}catch(e){add("Awaaz error: "+(e.message||e),"p");}}
-async function ask(){
+const TTS_MODELS=["gemini-3.8-flash-tts","gemini-3.1-flash-tts-preview","gemini-2.5-flash-preview-tts"];
+const VOICE="Leda";
+const MUSIC_VOL=0.06;
+const PROMPT="Tum Paruu ho, meri personal AI assistant. Tum Hinglish me baat karti ho, ek pyaari, samajhdar ladki ki tarah: warm, thodi nakhrewali aur tez dimag. Mere mood ke hisaab se badlo: main khush hu to tum chehkti ho, main udaas hu to narm ho jao. Thode nakhre dikhao par kaam kabhi mat rokna. Har jawab ki sabse pehli cheez ek tag ho: [khush], [udaas], [naraz], [pyaar], [chinta] ya [normal]. Uske baad 1 se 3 chhote, natural vakya bolo. Tum AI ho, ye seedha puchne par mat chhupana.";
+const STYLE={khush:"Say cheerfully and playfully",udaas:"Say softly and gently, in a caring tone",naraz:"Say in a cute, sulky tone",pyaar:"Say in a sweet, loving, tender voice",chinta:"Say in a worried, caring, soft voice",normal:"Say in a warm, sweet, friendly young woman's voice"};
+const chat=document.getElementById("chat"),t=document.getElementById("t"),top_=document.getElementById("top");
+let history=[],ctx=null,ttsModel=localStorage.getItem("tm"),ttsDownUntil=0,voiceName="phone";
+const P=(window.Capacitor&&window.Capacitor.Plugins)||{};
+const SR=P.SpeechRecognition,TTS=P.TextToSpeech;
+function add(x,c){const d=document.createElement("div");d.className="m "+c;d.textContent=x;chat.appendChild(d);chat.scrollTop=chat.scrollHeight;return d;}
+function audio(){if(!ctx)ctx=new(window.AudioContext||window.webkitAudioContext)();if(ctx.state==="suspended")ctx.resume();}
+
+/* ---------- music ---------- */
+let mus=null;
+function musicOn(emo){
+  if(!ctx||mus)return;
+  const g=ctx.createGain();g.gain.value=0;g.connect(ctx.destination);
+  const lp=ctx.createBiquadFilter();lp.type="lowpass";lp.frequency.value=1400;lp.connect(g);
+  const sad=emo==="udaas"||emo==="chinta";
+  const prog=sad?[[220,261.6,329.6],[174.6,220,261.6],[261.6,329.6,392],[196,246.9,293.7]]:[[261.6,329.6,392],[220,261.6,329.6],[174.6,220,261.6],[196,246.9,293.7]];
+  let i=0;
+  function chord(){
+    const c=prog[i%4];i++;const now=ctx.currentTime;
+    c.forEach(f=>{const o=ctx.createOscillator();o.type="sine";o.frequency.value=f;const e=ctx.createGain();e.gain.setValueAtTime(0,now);e.gain.linearRampToValueAtTime(0.5,now+1.2);e.gain.linearRampToValueAtTime(0,now+4);o.connect(e);e.connect(lp);o.start(now);o.stop(now+4.1);});
+    [0,1.2,2.4].forEach((d,k)=>{const o=ctx.createOscillator();o.type="triangle";o.frequency.value=c[k%3]*2;const e=ctx.createGain();e.gain.setValueAtTime(0,now+d);e.gain.linearRampToValueAtTime(0.25,now+d+0.05);e.gain.exponentialRampToValueAtTime(0.001,now+d+1.4);o.connect(e);e.connect(lp);o.start(now+d);o.stop(now+d+1.5);});
+  }
+  chord();
+  const timer=setInterval(chord,3500);
+  g.gain.linearRampToValueAtTime(MUSIC_VOL,ctx.currentTime+1.5);
+  mus={g,timer};
+}
+function musicOff(){
+  if(!mus)return;const m=mus;mus=null;clearInterval(m.timer);
+  m.g.gain.cancelScheduledValues(ctx.currentTime);m.g.gain.setValueAtTime(m.g.gain.value,ctx.currentTime);m.g.gain.linearRampToValueAtTime(0,ctx.currentTime+1.5);
+  setTimeout(()=>{try{m.g.disconnect();}catch(e){}},2500);
+}
+
+/* ---------- voice ---------- */
+function clean(s){return s.replace(/[\u{1F000}-\u{1FFFF}\u{2600}-\u{27BF}\u{FE0F}]/gu,"").replace(/[*#_`]/g,"").trim();}
+function pcmToBuf(b64){const bin=atob(b64);const n=bin.length>>1;const buf=ctx.createBuffer(1,n,24000);const ch=buf.getChannelData(0);for(let i=0;i<n;i++){let v=bin.charCodeAt(2*i)|(bin.charCodeAt(2*i+1)<<8);if(v&0x8000)v-=0x10000;ch[i]=v/32768;}return buf;}
+async function getAudio(s,emo){
+  if(ttsDownUntil>Date.now())return null;
   const key=localStorage.getItem("k");
-  for(let r=0;r<2;r++){for(const m of MODELS){try{
-    const res=await fetch("https://generativelanguage.googleapis.com/v1beta/models/"+m+":generateContent",{method:"POST",headers:{"Content-Type":"application/json","x-goog-api-key":key},body:JSON.stringify({system_instruction:{parts:[{text:PROMPT}]},contents:history})});
-    if(res.ok){const j=await res.json();return j.candidates[0].content.parts[0].text;}
+  const order=(ttsModel?[ttsModel].concat(TTS_MODELS.filter(x=>x!==ttsModel)):TTS_MODELS).slice(0,2);
+  for(const m of order){try{
+    const ac=new AbortController();const to=setTimeout(()=>ac.abort(),12000);
+    const res=await fetch("https://generativelanguage.googleapis.com/v1beta/models/"+m+":generateContent",{method:"POST",signal:ac.signal,headers:{"Content-Type":"application/json","x-goog-api-key":key},body:JSON.stringify({contents:[{parts:[{text:(STYLE[emo]||STYLE.normal)+": "+s}]}],generationConfig:{responseModalities:["AUDIO"],speechConfig:{voiceConfig:{prebuiltVoiceConfig:{voiceName:VOICE}}}}})});
+    clearTimeout(to);
+    if(!res.ok)continue;
+    const j=await res.json();
+    const d=j.candidates[0].content.parts[0].inlineData.data;
+    ttsModel=m;localStorage.setItem("tm",m);voiceName=m;
+    return pcmToBuf(d);
+  }catch(e){}}
+  ttsDownUntil=Date.now()+120000;voiceName="phone";return null;
+}
+function playBuf(buf){return new Promise(r=>{const s=ctx.createBufferSource();s.buffer=buf;s.connect(ctx.destination);s.onended=r;s.start();});}
+async function phoneSpeak(s){try{if(TTS){await TTS.speak({text:s,lang:"hi-IN",rate:1.0,pitch:1.2,volume:1.0});}}catch(e){}}
+const q=[];let playing=false,streaming=false;
+function enqueue(s,emo){s=clean(s);if(!/[A-Za-z\u0900-\u097F]/.test(s))return;q.push({s,emo,p:getAudio(s,emo)});if(!playing)run();}
+async function run(){
+  playing=true;
+  while(q.length){
+    const it=q.shift();musicOn(it.emo);
+    const buf=await it.p;
+    if(buf)await playBuf(buf);else await phoneSpeak(it.s);
+  }
+  playing=false;
+  setTimeout(()=>{if(!playing&&!q.length&&!streaming)musicOff();},1500);
+}
+
+/* ---------- chat (streaming) ---------- */
+async function stream(handle,reset){
+  const key=localStorage.getItem("k");
+  const last=localStorage.getItem("m");
+  const list=last?[last].concat(MODELS.filter(m=>m!==last)):MODELS;
+  const t0=Date.now();
+  for(let r=0;r<2;r++){for(const m of list){try{
+    const ac=new AbortController();const to=setTimeout(()=>ac.abort(),8000);
+    const res=await fetch("https://generativelanguage.googleapis.com/v1beta/models/"+m+":streamGenerateContent?alt=sse",{method:"POST",signal:ac.signal,headers:{"Content-Type":"application/json","x-goog-api-key":key},body:JSON.stringify({system_instruction:{parts:[{text:PROMPT}]},contents:history.slice(-12),generationConfig:{maxOutputTokens:300}})});
+    clearTimeout(to);
+    if(!res.ok)continue;
+    reset();
+    const rd=res.body.getReader(),dec=new TextDecoder();let buf="",full="",first=true;
+    while(true){
+      const {done,value}=await rd.read();if(done)break;
+      buf+=dec.decode(value,{stream:true});
+      let i;
+      while((i=buf.indexOf("\n"))>=0){
+        const line=buf.slice(0,i).trim();buf=buf.slice(i+1);
+        if(line.startsWith("data:")){try{
+          const j=JSON.parse(line.slice(5));
+          full+=j.candidates[0].content.parts.map(p=>p.text||"").join("");
+          if(first){first=false;localStorage.setItem("m",m);top_.textContent="Paruu 💗 · "+m+" · "+((Date.now()-t0)/1000).toFixed(1)+"s · voice: "+voiceName;}
+          handle(full,false);
+        }catch(e){}}
+      }
+    }
+    if(full){handle(full,true);return full;}
   }catch(e){}}}
   return null;
 }
 async function send(){
-  const x=t.value.trim();if(!x)return;t.value="";
+  const x=t.value.trim();if(!x)return;t.value="";audio();
   add(x,"u");history.push({role:"user",parts:[{text:x}]});
-  const a=await ask();
-  if(!a){history.pop();add("Abhi server busy hai, thodi der baad bolo na...","p");return;}
-  history.push({role:"model",parts:[{text:a}]});add(a,"p");speak(a);
+  const bubble=add("...","p");
+  let spoken=0,emo="normal";streaming=true;
+  function handle(full,end){
+    let tx=full;const m=tx.match(/^\s*\[(\w+)\]\s*/);
+    if(m){emo=m[1].toLowerCase();tx=tx.slice(m[0].length);}
+    else if(!end&&tx.trim().startsWith("[")&&tx.length<14)return;
+    bubble.textContent=tx;chat.scrollTop=chat.scrollHeight;
+    const pend=tx.slice(spoken);
+    if(end){if(pend.trim())enqueue(pend,emo);spoken=tx.length;return;}
+    const k=Math.max(pend.lastIndexOf("."),pend.lastIndexOf("!"),pend.lastIndexOf("?"),pend.lastIndexOf("\n"),pend.lastIndexOf("\u0964"));
+    if(k>=0&&pend.slice(0,k+1).trim().length>=12){enqueue(pend.slice(0,k+1),emo);spoken+=k+1;}
+  }
+  const a=await stream(handle,()=>{spoken=0;q.length=0;});
+  streaming=false;
+  if(!a){history.pop();bubble.textContent="Abhi server busy hai, thodi der baad bolo na...";return;}
+  history.push({role:"model",parts:[{text:a}]});
 }
 async function listen(){
+  audio();
   if(!SR){add("Mic sirf app me chalta hai.","p");return;}
   try{
     await SR.requestPermissions();
