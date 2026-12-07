@@ -78,8 +78,22 @@ function clean(s){return s.replace(TAGRE,"").replace(/\[[^\]]*\]/g,"").replace(/
 function pcmToBuf(b64,rate){const bin=atob(b64);const n=bin.length>>1;const buf=ctx.createBuffer(1,n,rate);const ch=buf.getChannelData(0);for(let i=0;i<n;i++){let v=bin.charCodeAt(2*i)|(bin.charCodeAt(2*i+1)<<8);if(v&0x8000)v-=0x10000;ch[i]=v/32768;}return buf;}
 let lock=Promise.resolve();
 function getAudio(s){const p=lock.then(()=>fetchTts(s));lock=p.catch(()=>{});return p;}
+let cartDown=0;
+async function cartesia(s){
+  const ck=localStorage.getItem("ck"),cv=localStorage.getItem("cv");
+  if(!ck||!cv||cartDown>Date.now())return null;
+  try{
+    const ac=new AbortController();const to=setTimeout(()=>ac.abort(),10000);
+    const res=await fetch("https://api.cartesia.ai/tts/bytes",{method:"POST",signal:ac.signal,headers:{"Content-Type":"application/json","X-API-Key":ck,"Cartesia-Version":"2026-03-01"},body:JSON.stringify({model_id:"sonic-3.5",transcript:s,voice:{mode:"id",id:cv},language:"hi",output_format:{container:"wav",encoding:"pcm_s16le",sample_rate:44100}})});
+    clearTimeout(to);
+    if(!res.ok){cartDown=Date.now()+60000;note("Cartesia: "+res.status);return null;}
+    const buf=await ctx.decodeAudioData(await res.arrayBuffer());
+    voiceName="meri awaaz";setTop();return buf;
+  }catch(e){cartDown=Date.now()+60000;note("Cartesia: "+(e.name||e));return null;}
+}
 async function fetchTts(s){
   if(voiceMode==="phone"||ttsDownUntil>Date.now())return null;
+  {const cb=await cartesia(s);if(cb)return cb;}
   const key=localStorage.getItem("k");let err="";
   const order=ttsModel?[ttsModel].concat(TTS_MODELS.filter(x=>x!==ttsModel)):TTS_MODELS;
   for(const m of order){try{
@@ -213,6 +227,7 @@ vo.onclick=()=>{voiceMode=voiceMode==="phone"?"gemini":"phone";localStorage.setI
 document.addEventListener("touchstart",()=>{if(musicEnabled)startAmbient();},{passive:true});
 document.addEventListener("visibilitychange",()=>{if(document.hidden)musicOff();else if(musicEnabled)startAmbient();});
 if(!localStorage.getItem("k")){const k=prompt("Apna Gemini key yahan paste karo:");if(k)localStorage.setItem("k",k.trim());}
+if(!localStorage.getItem("ck")&&!localStorage.getItem("cskip")){const k=prompt("Cartesia API key (nahi hai to cancel dabao):");if(k){localStorage.setItem("ck",k.trim());const v=prompt("Cartesia Voice ID:");if(v)localStorage.setItem("cv",v.trim());}else localStorage.setItem("cskip","1");}
 add("Hii! Main Paruu hu. Bolo kya haal hai?","p");
 startAmbient();
 </script></body></html>
