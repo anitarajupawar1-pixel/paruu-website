@@ -4,50 +4,57 @@
 <title>Paruu</title>
 <style>
 body{margin:0;font-family:sans-serif;background:#1a1020;color:#fff;display:flex;flex-direction:column;height:100vh}
-#top{padding:12px;text-align:center;font-size:17px;background:#2b1636}
+#top{padding:12px;text-align:center;font-size:15px;background:#2b1636}
 #chat{flex:1;overflow-y:auto;padding:12px}
 .m{margin:8px 0;padding:10px 14px;border-radius:16px;max-width:80%;white-space:pre-wrap}
 .u{background:#6a3dad;margin-left:auto}
 .p{background:#3a2548}
-#bar{display:flex;padding:8px;gap:8px;background:#2b1636}
+.n{background:none;color:#a99;font-size:12px;padding:2px 6px}
+#bar{display:flex;padding:8px;gap:6px;background:#2b1636}
 input{flex:1;padding:12px;border-radius:20px;border:0;font-size:16px;min-width:0}
-button{padding:12px 16px;border:0;border-radius:20px;background:#e0569a;color:#fff;font-size:16px}
-#mic{background:#6a3dad}
+button{padding:12px 14px;border:0;border-radius:20px;background:#e0569a;color:#fff;font-size:16px}
+#mic,#vo{background:#6a3dad}
 </style></head><body>
 <div id="top">Paruu 💗</div>
 <div id="chat"></div>
-<div id="bar"><button id="mic">🎤</button><button id="mu">🎵</button><input id="t" placeholder="Paruu se baat karo..."><button id="s">Bhejo</button></div>
+<div id="bar"><button id="mic">🎤</button><button id="mu">🎵</button><button id="vo">✨</button><input id="t" placeholder="Paruu se baat karo..."><button id="s">Bhejo</button></div>
 <script>
 const MODELS=["gemini-3.5-flash-lite","gemini-flash-lite-latest","gemini-3.1-flash-lite","gemini-3.6-flash","gemini-3.5-flash"];
-const TTS_MODELS=["gemini-3.8-flash-tts","gemini-3.1-flash-tts-preview","gemini-2.5-flash-preview-tts"];
+const TTS_MODELS=["gemini-3.1-flash-tts-preview","gemini-2.5-flash-preview-tts","gemini-3.8-flash-lite-tts"];
 const VOICE="Leda";
-const MUSIC_VOL=0.06;
-const PROMPT="Tum Paruu ho, meri personal AI assistant. Hinglish me baat karo, pyaari aur tez dimag wali ladki ki tarah. Sirf mere sawal ka seedha jawab do, 1 ya 2 chhote vakyon me. Koi tag, mood ka naam, shuruaati baat, dohrana, emoji ya extra salah mat likho. Tum AI ho, ye seedha puchne par hi batao.";
-const STYLE={khush:"Say cheerfully and playfully",udaas:"Say softly and gently, in a caring tone",naraz:"Say in a cute, sulky tone",pyaar:"Say in a sweet, loving, tender voice",chinta:"Say in a worried, caring, soft voice",normal:"Say in a warm, sweet, friendly young woman's voice"};
+const MUSIC_VOL=0.10;
+const PROMPT="Tum Paruu ho, meri personal AI assistant, ek pyaari aur tez dimag wali ladki. Tumhara jawab awaaz me bolkar sunaya jaata hai, isliye kabhi mat kehna ki tum sirf text ho. Hinglish me baat karo. Sirf mere sawal ka seedha jawab do, 1 ya 2 chhote vakyon me. Koi tag, mood ka naam, shuruaati baat, emoji ya extra salah mat likho. Tum AI ho, ye seedha puchne par hi batao.";
 const chat=document.getElementById("chat"),t=document.getElementById("t"),top_=document.getElementById("top");
-let history=[],ctx=null,ttsModel=localStorage.getItem("tm"),ttsDownUntil=0,voiceName="phone";
+let history=[],ctx=null,ttsModel=localStorage.getItem("tm"),ttsDownUntil=0,voiceName="-",curModel="",curSec="",lastNote=0;
+let voiceMode=localStorage.getItem("vm")||"gemini";
 const P=(window.Capacitor&&window.Capacitor.Plugins)||{};
 const SR=P.SpeechRecognition,TTS=P.TextToSpeech;
 function add(x,c){const d=document.createElement("div");d.className="m "+c;d.textContent=x;chat.appendChild(d);chat.scrollTop=chat.scrollHeight;return d;}
+function note(x){if(Date.now()-lastNote<30000)return;lastNote=Date.now();add(x,"n");}
+function setTop(){top_.textContent="Paruu 💗 · "+curModel+" · "+curSec+"s · voice: "+voiceName;}
 function audio(){if(!ctx)ctx=new(window.AudioContext||window.webkitAudioContext)();if(ctx.state==="suspended")ctx.resume();}
 
 /* ---------- music ---------- */
-let mus=null;
-function musicOn(emo){
+let mus=null,musicEnabled=localStorage.getItem("mo")!=="0";
+function makeReverb(){const len=ctx.sampleRate*3,buf=ctx.createBuffer(2,len,ctx.sampleRate);for(let c=0;c<2;c++){const d=buf.getChannelData(c);for(let i=0;i<len;i++)d[i]=(Math.random()*2-1)*Math.pow(1-i/len,2.5);}const cv=ctx.createConvolver();cv.buffer=buf;return cv;}
+function musicOn(){
   if(!ctx||mus)return;
   const g=ctx.createGain();g.gain.value=0;g.connect(ctx.destination);
-  const lp=ctx.createBiquadFilter();lp.type="lowpass";lp.frequency.value=1400;lp.connect(g);
-  const sad=emo==="udaas"||emo==="chinta";
-  const prog=sad?[[220,261.6,329.6],[174.6,220,261.6],[261.6,329.6,392],[196,246.9,293.7]]:[[261.6,329.6,392],[220,261.6,329.6],[174.6,220,261.6],[196,246.9,293.7]];
+  const lp=ctx.createBiquadFilter();lp.type="lowpass";lp.frequency.value=650;
+  const dry=ctx.createGain();dry.gain.value=0.5;const wet=ctx.createGain();wet.gain.value=1.0;const rv=makeReverb();
+  lp.connect(dry);dry.connect(g);lp.connect(rv);rv.connect(wet);wet.connect(g);
+  const prog=[[261.6,329.6,392],[220,261.6,329.6],[174.6,220,261.6],[196,246.9,293.7]];
   let i=0;
   function chord(){
-    const c=prog[i%4];i++;const now=ctx.currentTime;
-    c.forEach(f=>{const o=ctx.createOscillator();o.type="sine";o.frequency.value=f;const e=ctx.createGain();e.gain.setValueAtTime(0,now);e.gain.linearRampToValueAtTime(0.5,now+1.2);e.gain.linearRampToValueAtTime(0,now+4);o.connect(e);e.connect(lp);o.start(now);o.stop(now+4.1);});
-    [0,1.2,2.4].forEach((d,k)=>{const o=ctx.createOscillator();o.type="triangle";o.frequency.value=c[k%3]*2;const e=ctx.createGain();e.gain.setValueAtTime(0,now+d);e.gain.linearRampToValueAtTime(0.25,now+d+0.05);e.gain.exponentialRampToValueAtTime(0.001,now+d+1.4);o.connect(e);e.connect(lp);o.start(now+d);o.stop(now+d+1.5);});
+    const c=prog[i%4];i++;const now=ctx.currentTime;const dur=7;
+    c.concat([c[0]/2]).forEach(f=>{[-7,7].forEach(det=>{
+      const o=ctx.createOscillator();o.type="sawtooth";o.frequency.value=f;o.detune.value=det;
+      const e=ctx.createGain();e.gain.setValueAtTime(0,now);e.gain.linearRampToValueAtTime(0.12,now+2.5);e.gain.linearRampToValueAtTime(0,now+dur);
+      o.connect(e);e.connect(lp);o.start(now);o.stop(now+dur+0.1);
+    });});
   }
-  chord();
-  const timer=setInterval(chord,3500);
-  g.gain.linearRampToValueAtTime(MUSIC_VOL,ctx.currentTime+1.5);
+  chord();const timer=setInterval(chord,5000);
+  g.gain.linearRampToValueAtTime(MUSIC_VOL,ctx.currentTime+2);
   mus={g,timer};
 }
 function musicOff(){
@@ -55,40 +62,44 @@ function musicOff(){
   m.g.gain.cancelScheduledValues(ctx.currentTime);m.g.gain.setValueAtTime(m.g.gain.value,ctx.currentTime);m.g.gain.linearRampToValueAtTime(0,ctx.currentTime+1.5);
   setTimeout(()=>{try{m.g.disconnect();}catch(e){}},2500);
 }
-
-let musicEnabled=localStorage.getItem("mo")!=="0";
 function startAmbient(){
   if(!musicEnabled)return;
   try{audio();}catch(e){return;}
-  if(ctx.state==="running"){musicOn("normal");}
-  else{ctx.resume().then(()=>{if(ctx.state==="running"&&musicEnabled)musicOn("normal");}).catch(()=>{});}
+  if(ctx.state==="running")musicOn();
+  else ctx.resume().then(()=>{if(ctx.state==="running"&&musicEnabled)musicOn();}).catch(()=>{});
 }
 function duck(on){if(!mus)return;const n=ctx.currentTime;mus.g.gain.cancelScheduledValues(n);mus.g.gain.setValueAtTime(mus.g.gain.value,n);mus.g.gain.linearRampToValueAtTime(on?0.03:MUSIC_VOL,n+0.8);}
+
 /* ---------- voice ---------- */
-const TAGS="khush|udaas|naraz|pyaar|chinta|normal";
-const TAGRE=new RegExp("^\\s*(?:[\\[\\(\\*]+\\s*(?:"+TAGS+")\\s*[\\]\\)\\*]*|(?:"+TAGS+")\\s*[\\]\\)\\*:\\-])\\s*[:\\-]?\\s*","i");
+const TAGRE=/^\s*[\[\(\*]*\s*(?:khush|udaas|naraz|pyaar|chinta|normal)\s*[\]\)\*]+\s*[:\-]?\s*/i;
 function clean(s){return s.replace(TAGRE,"").replace(/\[[^\]]*\]/g,"").replace(/\([^)]*\)/g,"").replace(/[\u{1F000}-\u{1FFFF}\u{2600}-\u{27BF}\u{FE0F}]/gu,"").replace(/[*#_`~]/g,"").replace(/\s+/g," ").trim();}
-function pcmToBuf(b64){const bin=atob(b64);const n=bin.length>>1;const buf=ctx.createBuffer(1,n,24000);const ch=buf.getChannelData(0);for(let i=0;i<n;i++){let v=bin.charCodeAt(2*i)|(bin.charCodeAt(2*i+1)<<8);if(v&0x8000)v-=0x10000;ch[i]=v/32768;}return buf;}
-async function getAudio(s,emo){
-  if(ttsDownUntil>Date.now())return null;
-  const key=localStorage.getItem("k");
-  const order=(ttsModel?[ttsModel].concat(TTS_MODELS.filter(x=>x!==ttsModel)):TTS_MODELS).slice(0,2);
+function pcmToBuf(b64,rate){const bin=atob(b64);const n=bin.length>>1;const buf=ctx.createBuffer(1,n,rate);const ch=buf.getChannelData(0);for(let i=0;i<n;i++){let v=bin.charCodeAt(2*i)|(bin.charCodeAt(2*i+1)<<8);if(v&0x8000)v-=0x10000;ch[i]=v/32768;}return buf;}
+let lock=Promise.resolve();
+function getAudio(s){const p=lock.then(()=>fetchTts(s));lock=p.catch(()=>{});return p;}
+async function fetchTts(s){
+  if(voiceMode==="phone"||ttsDownUntil>Date.now())return null;
+  const key=localStorage.getItem("k");let err="";
+  const order=ttsModel?[ttsModel].concat(TTS_MODELS.filter(x=>x!==ttsModel)):TTS_MODELS;
   for(const m of order){try{
-    const ac=new AbortController();const to=setTimeout(()=>ac.abort(),12000);
+    const ac=new AbortController();const to=setTimeout(()=>ac.abort(),15000);
     const res=await fetch("https://generativelanguage.googleapis.com/v1beta/models/"+m+":generateContent",{method:"POST",signal:ac.signal,headers:{"Content-Type":"application/json","x-goog-api-key":key},body:JSON.stringify({contents:[{parts:[{text:s}]}],generationConfig:{responseModalities:["AUDIO"],speechConfig:{voiceConfig:{prebuiltVoiceConfig:{voiceName:VOICE}}}}})});
     clearTimeout(to);
-    if(!res.ok)continue;
+    if(!res.ok){err=m+": "+res.status;continue;}
     const j=await res.json();
-    const d=j.candidates[0].content.parts[0].inlineData.data;
-    ttsModel=m;localStorage.setItem("tm",m);voiceName=m;
-    return pcmToBuf(d);
-  }catch(e){}}
-  ttsDownUntil=Date.now()+120000;voiceName="phone";return null;
+    const part=j.candidates[0].content.parts[0].inlineData;
+    const rate=parseInt(((part.mimeType||"").match(/rate=(\d+)/)||[])[1]||"24000");
+    const buf=pcmToBuf(part.data,rate);
+    ttsModel=m;localStorage.setItem("tm",m);voiceName=m;setTop();
+    return buf;
+  }catch(e){err=m+": "+(e.name||e);}}
+  ttsDownUntil=Date.now()+60000;voiceName="phone";setTop();
+  note("Gemini awaaz nahi chali ("+err+"), abhi phone ki awaaz.");
+  return null;
 }
 function playBuf(buf){return new Promise(r=>{const s=ctx.createBufferSource();s.buffer=buf;s.connect(ctx.destination);s.onended=r;s.start();});}
-async function phoneSpeak(s){try{if(TTS){await TTS.speak({text:s,lang:"hi-IN",rate:1.0,pitch:1.2,volume:1.0});}}catch(e){}}
+async function phoneSpeak(s){try{if(TTS){voiceName="phone";setTop();await TTS.speak({text:s,lang:"hi-IN",rate:0.95,pitch:1.0,volume:1.0});}}catch(e){}}
 const q=[];let playing=false,streaming=false;
-function enqueue(s,emo){s=clean(s);if(!/[A-Za-z\u0900-\u097F]/.test(s))return;q.push({s,emo,p:getAudio(s,emo)});if(!playing)run();}
+function enqueue(s){s=clean(s);if(!/[A-Za-z\u0900-\u097F]/.test(s))return;q.push({s,p:getAudio(s)});if(!playing)run();}
 async function run(){
   playing=true;
   while(q.length){
@@ -122,7 +133,7 @@ async function stream(handle,reset){
         if(line.startsWith("data:")){try{
           const j=JSON.parse(line.slice(5));
           full+=j.candidates[0].content.parts.map(p=>p.text||"").join("");
-          if(first){first=false;localStorage.setItem("m",m);top_.textContent="Paruu 💗 · "+m+" · "+((Date.now()-t0)/1000).toFixed(1)+"s · voice: "+voiceName;}
+          if(first){first=false;localStorage.setItem("m",m);curModel=m;curSec=((Date.now()-t0)/1000).toFixed(1);setTop();}
           handle(full,false);
         }catch(e){}}
       }
@@ -135,16 +146,16 @@ async function send(){
   const x=t.value.trim();if(!x)return;t.value="";audio();startAmbient();
   add(x,"u");history.push({role:"user",parts:[{text:x}]});
   const bubble=add("...","p");
-  let spoken=0,emo="normal";streaming=true;
+  let spoken=0;streaming=true;
   function handle(full,end){
     let tx=full;const m=tx.match(TAGRE);
-    if(m){tx=tx.slice(m[0].length);}
-    else if(!end&&tx.length<20&&/^\s*[\[\(\*]|^\s*(?:khush|udaas|naraz|pyaar|chinta|normal)/i.test(tx))return;
+    if(m)tx=tx.slice(m[0].length);
+    else if(!end&&tx.length<20&&/^\s*[\[\(\*]/.test(tx))return;
     bubble.textContent=tx;chat.scrollTop=chat.scrollHeight;
     const pend=tx.slice(spoken);
-    if(end){if(pend.trim())enqueue(pend,emo);spoken=tx.length;return;}
+    if(end){if(pend.trim())enqueue(pend);spoken=tx.length;return;}
     const k=Math.max(pend.lastIndexOf("."),pend.lastIndexOf("!"),pend.lastIndexOf("?"),pend.lastIndexOf("\n"),pend.lastIndexOf("\u0964"));
-    if(k>=0&&pend.slice(0,k+1).trim().length>=12){enqueue(pend.slice(0,k+1),emo);spoken+=k+1;}
+    if(k>=0&&pend.slice(0,k+1).trim().length>=25){enqueue(pend.slice(0,k+1));spoken+=k+1;}
   }
   const a=await stream(handle,()=>{spoken=0;q.length=0;});
   streaming=false;
@@ -152,7 +163,7 @@ async function send(){
   history.push({role:"model",parts:[{text:a}]});
 }
 async function listen(){
-  audio();
+  audio();startAmbient();
   if(!SR){add("Mic sirf app me chalta hai.","p");return;}
   try{
     await SR.requestPermissions();
@@ -163,13 +174,17 @@ async function listen(){
 document.getElementById("s").onclick=send;
 document.getElementById("mic").onclick=listen;
 t.addEventListener("keydown",e=>{if(e.key==="Enter")send();});
-if(!localStorage.getItem("k")){const k=prompt("Apna Gemini key yahan paste karo:");if(k)localStorage.setItem("k",k.trim());}
-add("Hii! Main Paruu hu. Bolo kya haal hai?","p");
 const mu=document.getElementById("mu");
 function muLook(){mu.style.opacity=musicEnabled?"1":"0.4";}
 muLook();
 mu.onclick=()=>{musicEnabled=!musicEnabled;localStorage.setItem("mo",musicEnabled?"1":"0");muLook();if(musicEnabled)startAmbient();else musicOff();};
+const vo=document.getElementById("vo");
+function voLook(){vo.textContent=voiceMode==="phone"?"📱":"✨";}
+voLook();
+vo.onclick=()=>{voiceMode=voiceMode==="phone"?"gemini":"phone";localStorage.setItem("vm",voiceMode);ttsDownUntil=0;voLook();add(voiceMode==="phone"?"Ab phone ki awaaz.":"Ab Gemini ki awaaz.","n");};
 document.addEventListener("touchstart",()=>{if(musicEnabled)startAmbient();},{passive:true});
-document.addEventListener("visibilitychange",()=>{if(document.hidden){musicOff();}else if(musicEnabled){startAmbient();}});
+document.addEventListener("visibilitychange",()=>{if(document.hidden)musicOff();else if(musicEnabled)startAmbient();});
+if(!localStorage.getItem("k")){const k=prompt("Apna Gemini key yahan paste karo:");if(k)localStorage.setItem("k",k.trim());}
+add("Hii! Main Paruu hu. Bolo kya haal hai?","p");
 startAmbient();
 </script></body></html>
