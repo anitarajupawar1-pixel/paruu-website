@@ -10,17 +10,19 @@ body{margin:0;font-family:sans-serif;background:#1a1020;color:#fff;display:flex;
 .u{background:#6a3dad;margin-left:auto}
 .p{background:#3a2548}
 #bar{display:flex;padding:8px;gap:8px;background:#2b1636}
-input{flex:1;padding:12px;border-radius:20px;border:0;font-size:16px}
+input{flex:1;padding:12px;border-radius:20px;border:0;font-size:16px;min-width:0}
 button{padding:12px 16px;border:0;border-radius:20px;background:#e0569a;color:#fff;font-size:16px}
+#mic{background:#6a3dad}
 </style></head><body>
 <div id="top">Paruu 💗</div>
 <div id="chat"></div>
-<div id="bar"><input id="t" placeholder="Paruu se baat karo..."><button id="s">Bhejo</button></div>
+<div id="bar"><button id="mic">🎤</button><input id="t" placeholder="Paruu se baat karo..."><button id="s">Bhejo</button></div>
 <script>
 const MODELS=["gemini-3.5-flash","gemini-3.5-flash-lite","gemini-3.1-flash-lite","gemini-flash-latest","gemini-flash-lite-latest"];
 const PROMPT="Tum Paruu ho, meri personal AI assistant. Tum Hinglish me baat karti ho, ek pyaari, samajhdar ladki ki tarah: warm, thodi nakhrewali aur tez dimag. Mere mood ke hisaab se badlo: main khush hu to tum chehkti ho, main udaas hu to narm ho jao. Thode nakhre dikhao par kaam kabhi mat rokna. Chhote, natural jawab do. Tum AI ho, ye seedha puchne par mat chhupana.";
 const chat=document.getElementById("chat"),t=document.getElementById("t");
 let history=[];
+const SR=(window.Capacitor&&window.Capacitor.registerPlugin)?window.Capacitor.registerPlugin("SpeechRecognition"):null;
 function add(x,c){const d=document.createElement("div");d.className="m "+c;d.textContent=x;chat.appendChild(d);chat.scrollTop=chat.scrollHeight;}
 function speak(x){try{speechSynthesis.cancel();const u=new SpeechSynthesisUtterance(x);u.lang="hi-IN";u.pitch=1.3;speechSynthesis.speak(u);}catch(e){}}
 async function ask(){
@@ -38,8 +40,17 @@ async function send(){
   if(!a){history.pop();add("Abhi server busy hai, thodi der baad bolo na...","p");return;}
   history.push({role:"model",parts:[{text:a}]});add(a,"p");speak(a);
 }
+async function listen(){
+  if(!SR){add("Mic sirf app me chalta hai.","p");return;}
+  try{
+    await SR.requestPermissions();
+    const r=await SR.start({language:"hi-IN",maxResults:1,prompt:"Bolo...",partialResults:false,popup:true});
+    if(r&&r.matches&&r.matches.length){t.value=r.matches[0];send();}
+  }catch(e){add("Mic nahi chala: "+(e.message||e),"p");}
+}
 document.getElementById("s").onclick=send;
+document.getElementById("mic").onclick=listen;
 t.addEventListener("keydown",e=>{if(e.key==="Enter")send();});
 if(!localStorage.getItem("k")){const k=prompt("Apna Gemini key yahan paste karo:");if(k)localStorage.setItem("k",k.trim());}
 add("Hii! Main Paruu hu. Bolo kya haal hai?","p");
-</script></body></html>￼Enter
+</script></body></html>
