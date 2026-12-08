@@ -107,14 +107,14 @@ async function fetchTts(s){
     const ac=new AbortController();const to=setTimeout(()=>ac.abort(),15000);
     const res=await fetch("https://generativelanguage.googleapis.com/v1beta/models/"+m+":generateContent",{method:"POST",signal:ac.signal,headers:{"Content-Type":"application/json","x-goog-api-key":key},body:JSON.stringify({contents:[{parts:[{text:s}]}],generationConfig:{responseModalities:["AUDIO"],speechConfig:{voiceConfig:{prebuiltVoiceConfig:{voiceName:VOICE}}}}})});
     clearTimeout(to);
-    if(!res.ok){err=m+": "+res.status;continue;}
+    if(!res.ok){err+=m.replace("gemini-","")+": "+res.status+" | ";continue;}
     const j=await res.json();
     const part=j.candidates[0].content.parts[0].inlineData;
     const rate=parseInt(((part.mimeType||"").match(/rate=(\d+)/)||[])[1]||"24000");
     const buf=pcmToBuf(part.data,rate);
     ttsModel=m;localStorage.setItem("tm",m);voiceName=m;setTop();
     return buf;
-  }catch(e){err=m+": "+(e.name||e);}}
+  }catch(e){err+=m.replace("gemini-","")+": "+(e.name||e)+" | ";}}
   ttsDownUntil=Date.now()+60000;voiceName="phone";setTop();
   note("Gemini awaaz nahi chali ("+err+"), abhi phone ki awaaz.");
   return null;
@@ -219,6 +219,12 @@ hf.onclick=()=>{
   audio();startAmbient();handsfree=!handsfree;hfLook();keepOn(handsfree);
   if(handsfree){add("Hands-free chalu. Bolo, main sun rahi hu.","n");loop();}
   else{try{SR&&SR.stop();}catch(e){}add("Hands-free band.","n");}
+};
+top_.onclick=()=>{
+const g=prompt("Gemini key (jaisa hai rakhna ho to cancel dabao):");if(g)localStorage.setItem("k",g.trim());
+const c=prompt("Cartesia API key (cancel = jaisa hai):");if(c){localStorage.setItem("ck",c.trim());localStorage.removeItem("cskip");}
+const v=prompt("Cartesia Voice ID (cancel = jaisa hai):");if(v)localStorage.setItem("cv",v.trim());
+cartDown=0;add("Keys save ho gayi.","n");
 };
 document.getElementById("s").onclick=send;
 document.getElementById("mic").onclick=listen;
