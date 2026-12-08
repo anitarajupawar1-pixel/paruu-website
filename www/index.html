@@ -84,16 +84,17 @@ const TAGRE=/^\s*[\[\(\*]*\s*(?:khush|udaas|naraz|pyaar|chinta|gussa|nakhre|norm
 function clean(s){return s.replace(TAGRE,"").replace(/\[[^\]]*\]/g,"").replace(/\([^)]*\)/g,"").replace(/[\u{1F000}-\u{1FFFF}\u{2600}-\u{27BF}\u{FE0F}]/gu,"").replace(/[*#_`~]/g,"").replace(/\s+/g," ").trim();}
 function pcmToBuf(b64,rate){const bin=atob(b64);const n=bin.length>>1;const buf=ctx.createBuffer(1,n,rate);const ch=buf.getChannelData(0);for(let i=0;i<n;i++){let v=bin.charCodeAt(2*i)|(bin.charCodeAt(2*i+1)<<8);if(v&0x8000)v-=0x10000;ch[i]=v/32768;}return buf;}
 let lock=Promise.resolve();
-function getAudio(s){const p=lock.then(()=>fetchTts(s));lock=p.catch(()=>{});return p;}
-let cartDown=0;
+function getAudio(s){const mo=typeof curMood!=="undefined"?curMood:"normal";const p=lock.then(()=>{ttsMood=mo;return fetchTts(s);});lock=p.catch(()=>{});return p;}
+let cartDown=0,cgOff=false,ttsMood="normal";
+const CG={pyaar:{speed:0.9,emotion:"content"},khush:{speed:1.1,emotion:"excited"},udaas:{speed:0.85,emotion:"sad"},chinta:{speed:0.95,emotion:"calm"},naraz:{speed:1.0,emotion:"angry"},gussa:{speed:1.2,volume:1.3,emotion:"angry"},nakhre:{speed:1.05,emotion:"excited"}};
 async function cartesia(s){
   const ck=localStorage.getItem("ck"),cv=localStorage.getItem("cv");
   if(!ck||!cv||cartDown>Date.now())return null;
   try{
     const ac=new AbortController();const to=setTimeout(()=>ac.abort(),10000);
-    const res=await fetch("https://api.cartesia.ai/tts/bytes",{method:"POST",signal:ac.signal,headers:{"Content-Type":"application/json","X-API-Key":ck,"Cartesia-Version":"2026-03-01"},body:JSON.stringify({model_id:"sonic-3.5",transcript:s,voice:{mode:"id",id:cv},language:"hi",output_format:{container:"wav",encoding:"pcm_s16le",sample_rate:44100}})});
+    const res=await fetch("https://api.cartesia.ai/tts/bytes",{method:"POST",signal:ac.signal,headers:{"Content-Type":"application/json","X-API-Key":ck,"Cartesia-Version":"2026-03-01"},body:JSON.stringify({model_id:"sonic-3.5",transcript:s,voice:{mode:"id",id:cv},language:"hi",output_format:{container:"wav",encoding:"pcm_s16le",sample_rate:44100},generation_config:cgOff?undefined:CG[ttsMood]})});
     clearTimeout(to);
-    if(!res.ok){cartDown=Date.now()+60000;note("Cartesia: "+res.status);return null;}
+    if(!res.ok){if(res.status===400&&!cgOff){cgOff=true;note("Cartesia emotion nahi chali, ab bina emotion ke chalegi.");return cartesia(s);}cartDown=Date.now()+60000;note("Cartesia: "+res.status);return null;}
     const buf=await ctx.decodeAudioData(await res.arrayBuffer());
     voiceName="meri awaaz";setTop();return buf;
   }catch(e){cartDown=Date.now()+60000;note("Cartesia: "+(e.name||e));return null;}
