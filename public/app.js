@@ -21,6 +21,7 @@
     previousDialogFocus: null,
     microphoneMessage: '',
     musicEnabled: false,
+    elevenLabs: { apiKey: '', voiceId: '' },
   };
 
   const ui = {
@@ -378,6 +379,15 @@
   }
 
   function speakPreview() {
+    const elevenLabs = getElevenLabsSettings();
+    if (elevenLabs.apiKey && elevenLabs.voiceId) {
+      const lang = selectedLanguage();
+      const sample = lang === 'hi-IN' ? 'नमस्ते, मैं पारू हूँ। आज मैं आपकी किस तरह मदद कर सकती हूँ?'
+        : lang === 'en-IN' ? 'Hello, I am Paruu. How can I help you today?'
+          : 'Namaste, main Paruu hoon. Aaj main aapki kis tarah madad kar sakti hoon?';
+      speakWithElevenLabs(sample);
+      return;
+    }
     if (!('speechSynthesis' in window) || !window.SpeechSynthesisUtterance) {
       showToast('Is browser mein speech output available nahi hai.');
       return;
@@ -397,6 +407,96 @@
     utterance.onend = () => setState('idle');
     utterance.onerror = event => { setState('idle'); showToast(`Voice preview unavailable: ${event.error}`); };
     window.speechSynthesis.speak(utterance);
+  }
+
+  function getElevenLabsSettings() {
+    return { ...state.elevenLabs };
+  }
+
+  function loadElevenLabsSettings() {
+    try {
+      const saved = JSON.parse(sessionStorage.getItem('paruu.elevenlabs') || '{}');
+      state.elevenLabs = { apiKey: saved.apiKey || '', voiceId: saved.voiceId || '' };
+    } catch (_) {
+      state.elevenLabs = { apiKey: '', voiceId: '' };
+    }
+    renderProviderCard();
+  }
+
+  function renderProviderCard() {
+    const status = $('#voiceProviderStatus');
+    if (!status) return;
+    const linked = Boolean(state.elevenLabs.apiKey && state.elevenLabs.voiceId);
+    status.innerHTML = `<i class="status-dot ${linked ? 'dot-online' : 'dot-muted'}"></i><span>${linked ? 'ElevenLabs linked' : 'Not linked'}</span>`;
+  }
+
+  function setElevenLabsStatus(message, tone = '') {
+    const status = $('#elevenLabsStatus', ui.dialogContent);
+    if (status) {
+      status.textContent = message;
+      status.className = `voice-help${tone ? ` is-${tone}` : ''}`;
+    }
+  }
+
+  function updateElevenLabsForm() {
+    const apiKey = $('#elevenLabsApiKey', ui.dialogContent);
+    const voiceId = $('#elevenLabsVoiceId', ui.dialogContent);
+    if (apiKey) apiKey.value = state.elevenLabs.apiKey;
+    if (voiceId) voiceId.value = state.elevenLabs.voiceId;
+    setElevenLabsStatus(state.elevenLabs.apiKey && state.elevenLabs.voiceId
+      ? 'Ready for a voice preview in this tab.'
+      : 'Add your ElevenLabs API key and Palak M Voice ID to connect.');
+  }
+
+  function saveElevenLabsSettings() {
+    const apiKey = $('#elevenLabsApiKey', ui.dialogContent)?.value.trim() || '';
+    const voiceId = $('#elevenLabsVoiceId', ui.dialogContent)?.value.trim() || '';
+    if (!apiKey || !voiceId) {
+      setElevenLabsStatus('API key and Voice ID are both required.', 'warn');
+      showToast('ElevenLabs API key aur Voice ID dono add karein.');
+      return;
+    }
+    state.elevenLabs = { apiKey, voiceId };
+    sessionStorage.setItem('paruu.elevenlabs', JSON.stringify(state.elevenLabs));
+    renderProviderCard();
+    updateElevenLabsForm();
+    showToast('ElevenLabs connection saved for this tab.');
+  }
+
+  function clearElevenLabsSettings() {
+    state.elevenLabs = { apiKey: '', voiceId: '' };
+    sessionStorage.removeItem('paruu.elevenlabs');
+    renderProviderCard();
+    updateElevenLabsForm();
+    showToast('ElevenLabs connection cleared.');
+  }
+
+  async function speakWithElevenLabs(text) {
+    const { apiKey, voiceId } = getElevenLabsSettings();
+    if (!apiKey || !voiceId) return;
+    setState('speaking');
+    setElevenLabsStatus('Generating audio from ElevenLabs…');
+    try {
+      const response = await fetch(`https://api.elevenlabs.io/v1/text-to-speech/${encodeURIComponent(voiceId)}?output_format=mp3_44100_128`, {
+        method: 'POST',
+        headers: { 'xi-api-key': apiKey, 'Content-Type': 'application/json' },
+        body: JSON.stringify({ text, model_id: 'eleven_multilingual_v2' }),
+      });
+      if (!response.ok) {
+        let detail = `HTTP ${response.status}`;
+        try { detail = (await response.json()).detail?.message || detail; } catch (_) { /* non-JSON error */ }
+        throw new Error(detail);
+      }
+      const audioUrl = URL.createObjectURL(await response.blob());
+      const audio = new Audio(audioUrl);
+      audio.onended = () => { URL.revokeObjectURL(audioUrl); setState('idle'); setElevenLabsStatus('ElevenLabs voice is ready.'); };
+      audio.onerror = () => { URL.revokeObjectURL(audioUrl); setState('idle'); setElevenLabsStatus('Generated audio could not be played.', 'warn'); };
+      await audio.play();
+    } catch (error) {
+      setState('idle');
+      setElevenLabsStatus(`ElevenLabs error: ${error.message}`, 'warn');
+      showToast('ElevenLabs request failed. API key, Voice ID aur network check karein.');
+    }
   }
 
   function releaseAudio() {
@@ -567,7 +667,7 @@
     settings: {
       title: 'Settings & privacy',
       lead: 'This page uses browser-local session state. Microphone audio is analyzed in memory only while the mic is on.',
-      body: `<div class="dialog-status-list"><div class="dialog-status-row"><span>AI service</span><strong class="not-connected">Not configured</strong></div><div class="dialog-status-row"><span>Android app bridge</span><strong class="not-connected">Not attached</strong></div><div class="dialog-status-row"><span>Browser network</span><strong id="dialogNetwork">—</strong></div><div class="dialog-status-row"><span>Microphone permission</span><strong id="dialogMic">—</strong></div></div><label class="settings-toggle-row"><span><strong>Reduce motion</strong><small>Pause the orb and ambient interface animations.</small></span><input class="toggle" id="motionToggle" type="checkbox" aria-label="Reduce motion" /></label><div class="dialog-note">No API credentials, audio recordings, or conversation messages are stored by this page. Closing or refreshing the tab clears the session.</div>`,
+      body: `<div class="dialog-status-list"><div class="dialog-status-row"><span>AI service</span><strong class="not-connected">Not configured</strong></div><div class="dialog-status-row"><span>Android app bridge</span><strong class="not-connected">Not attached</strong></div><div class="dialog-status-row"><span>Browser network</span><strong id="dialogNetwork">—</strong></div><div class="dialog-status-row"><span>Microphone permission</span><strong id="dialogMic">—</strong></div></div><section class="provider-setup" aria-labelledby="elevenLabsHeading"><div class="provider-setup-heading"><div><span class="section-overline">VOICE PROVIDER</span><h3 id="elevenLabsHeading">ElevenLabs · Palak M</h3></div><span class="provider-badge">OPTIONAL</span></div><label class="voice-field"><span>API key</span><input id="elevenLabsApiKey" type="password" autocomplete="off" placeholder="xi-api-key…" /></label><label class="voice-field"><span>Voice ID</span><input id="elevenLabsVoiceId" type="text" autocomplete="off" placeholder="Paste Palak M Voice ID" /></label><p id="elevenLabsStatus" class="voice-help" aria-live="polite"></p><div class="voice-actions"><button class="dialog-action" id="saveElevenLabs" type="button">Save connection</button><button class="dialog-action" id="testElevenLabs" type="button">Test Palak M</button><button class="dialog-action" id="clearElevenLabs" type="button">Clear</button></div><p class="provider-security-note">Key is kept only in this browser tab’s session storage and is sent directly to ElevenLabs for preview. For a public production app, use a server-side proxy instead of exposing an API key in the browser.</p></section><label class="settings-toggle-row"><span><strong>Reduce motion</strong><small>Pause the orb and ambient interface animations.</small></span><input class="toggle" id="motionToggle" type="checkbox" aria-label="Reduce motion" /></label><div class="dialog-note">Browser microphone audio is not stored. Closing this tab clears the ElevenLabs key and Voice ID.</div>`,
     },
   };
 
@@ -586,7 +686,8 @@
       voiceListen.dataset.idleLabel = `Start ${selectedLanguage() === 'hi-IN' ? 'Hindi' : 'English'} voice input`;
       voiceListen.textContent = state.stream || state.recognizing ? 'Stop microphone' : voiceListen.dataset.idleLabel;
       voiceListen.disabled = !microphoneAvailable && !recognitionAvailable;
-      $('#voiceTest', ui.dialogContent).disabled = !synthAvailable;
+      $('#voiceTest', ui.dialogContent).disabled = !synthAvailable && !(state.elevenLabs.apiKey && state.elevenLabs.voiceId);
+      $('#voiceTest', ui.dialogContent).textContent = state.elevenLabs.apiKey && state.elevenLabs.voiceId ? 'Play ElevenLabs sample' : 'Play voice sample';
       voiceListen.addEventListener('click', startMicrophone);
       $('#voiceTest', ui.dialogContent).addEventListener('click', speakPreview);
       $('#voiceLanguage', ui.dialogContent).addEventListener('change', event => {
@@ -606,6 +707,19 @@
       $('#dialogMic', ui.dialogContent).textContent = state.stream ? 'Active · local'
         : state.micPermission === 'denied' ? 'Blocked'
           : state.micPermission === 'granted' ? 'Allowed · off' : 'Off';
+      updateElevenLabsForm();
+      $('#saveElevenLabs', ui.dialogContent).addEventListener('click', saveElevenLabsSettings);
+      $('#clearElevenLabs', ui.dialogContent).addEventListener('click', clearElevenLabsSettings);
+      $('#testElevenLabs', ui.dialogContent).addEventListener('click', () => {
+        const apiKey = $('#elevenLabsApiKey', ui.dialogContent)?.value.trim() || state.elevenLabs.apiKey;
+        const voiceId = $('#elevenLabsVoiceId', ui.dialogContent)?.value.trim() || state.elevenLabs.voiceId;
+        if (!apiKey || !voiceId) {
+          setElevenLabsStatus('Enter API key and Voice ID first.', 'warn');
+          return;
+        }
+        state.elevenLabs = { apiKey, voiceId };
+        speakWithElevenLabs('नमस्ते, मैं पारू हूँ। यह Palak M voice का test है।');
+      });
     }
     if (!ui.dialog.open) ui.dialog.showModal();
     $('#closeDialog').focus();
@@ -657,6 +771,7 @@
   updateBattery();
   updateSessionTimer();
   updateMicPermission();
+  loadElevenLabsSettings();
   renderMusicState();
   window.setInterval(updateSessionTimer, 1000);
 })();
