@@ -1,6 +1,9 @@
 (() => {
   'use strict';
 
+  const APP_VERSION = '1.0.0';
+  const RELEASES_API = 'https://api.github.com/repos/anitarajupawar1-pixel/paruu-website/releases/latest';
+
   const $ = (selector, root = document) => root.querySelector(selector);
   const $$ = (selector, root = document) => Array.from(root.querySelectorAll(selector));
   const state = {
@@ -22,6 +25,7 @@
     microphoneMessage: '',
     musicEnabled: false,
     elevenLabs: { apiKey: '', voiceId: '' },
+    update: { downloadUrl: '', releaseUrl: '' },
   };
 
   const ui = {
@@ -471,6 +475,78 @@
     showToast('ElevenLabs connection cleared.');
   }
 
+  function versionParts(version) {
+    return String(version || '').replace(/^v/i, '').split('.').map(part => Number.parseInt(part, 10) || 0);
+  }
+
+  function isNewerVersion(candidate, current) {
+    const next = versionParts(candidate);
+    const installed = versionParts(current);
+    for (let index = 0; index < Math.max(next.length, installed.length); index += 1) {
+      if ((next[index] || 0) !== (installed[index] || 0)) return (next[index] || 0) > (installed[index] || 0);
+    }
+    return false;
+  }
+
+  function setUpdateStatus(message, tone = '') {
+    const status = $('#updateStatus', ui.dialogContent);
+    if (status) {
+      status.textContent = message;
+      status.className = `voice-help${tone ? ` is-${tone}` : ''}`;
+    }
+  }
+
+  function setUpdateButtonState({ checking = false, available = false } = {}) {
+    const checkButton = $('#checkForUpdates', ui.dialogContent);
+    const downloadButton = $('#downloadUpdate', ui.dialogContent);
+    if (checkButton) {
+      checkButton.disabled = checking;
+      checkButton.textContent = checking ? 'Checking…' : 'Check for updates';
+    }
+    if (downloadButton) downloadButton.disabled = !available;
+  }
+
+  async function checkForUpdates() {
+    setUpdateButtonState({ checking: true });
+    setUpdateStatus('Checking GitHub Releases…');
+    try {
+      const response = await fetch(RELEASES_API, { headers: { Accept: 'application/vnd.github+json' } });
+      if (response.status === 404) {
+        setUpdateStatus(`You’re on PARUU v${APP_VERSION}. No APK release has been published yet.`);
+        return;
+      }
+      if (!response.ok) throw new Error(`GitHub returned ${response.status}`);
+      const release = await response.json();
+      const latestVersion = String(release.tag_name || '').replace(/^v/i, '');
+      const apkAsset = Array.isArray(release.assets)
+        ? release.assets.find(asset => String(asset.name || '').toLowerCase().endsWith('.apk'))
+        : null;
+      state.update.downloadUrl = apkAsset?.browser_download_url || '';
+      state.update.releaseUrl = release.html_url || '';
+      const newer = isNewerVersion(latestVersion, APP_VERSION);
+      if (!newer) {
+        setUpdateStatus(`You’re on the latest PARUU version (v${APP_VERSION}).`);
+        return;
+      }
+      setUpdateStatus(`Update v${latestVersion} is available${apkAsset ? '.' : ' on GitHub Releases.'}`, 'good');
+      setUpdateButtonState({ available: Boolean(state.update.downloadUrl || state.update.releaseUrl) });
+    } catch (error) {
+      setUpdateStatus(`Update check failed: ${error.message}`, 'warn');
+    } finally {
+      const checkButton = $('#checkForUpdates', ui.dialogContent);
+      if (checkButton) {
+        checkButton.disabled = false;
+        checkButton.textContent = 'Check for updates';
+      }
+    }
+  }
+
+  function downloadUpdate() {
+    const url = state.update.downloadUrl || state.update.releaseUrl;
+    if (!url) return;
+    window.open(url, '_blank', 'noopener,noreferrer');
+  }
+
   async function speakWithElevenLabs(text) {
     const { apiKey, voiceId } = getElevenLabsSettings();
     if (!apiKey || !voiceId) return;
@@ -667,7 +743,7 @@
     settings: {
       title: 'Settings & privacy',
       lead: 'This page uses browser-local session state. Microphone audio is analyzed in memory only while the mic is on.',
-      body: `<div class="dialog-status-list"><div class="dialog-status-row"><span>AI service</span><strong class="not-connected">Not configured</strong></div><div class="dialog-status-row"><span>Android app bridge</span><strong class="not-connected">Not attached</strong></div><div class="dialog-status-row"><span>Browser network</span><strong id="dialogNetwork">—</strong></div><div class="dialog-status-row"><span>Microphone permission</span><strong id="dialogMic">—</strong></div></div><section class="provider-setup" aria-labelledby="elevenLabsHeading"><div class="provider-setup-heading"><div><span class="section-overline">VOICE PROVIDER</span><h3 id="elevenLabsHeading">ElevenLabs · Palak M</h3></div><span class="provider-badge">OPTIONAL</span></div><label class="voice-field"><span>API key</span><input id="elevenLabsApiKey" type="password" autocomplete="off" placeholder="xi-api-key…" /></label><label class="voice-field"><span>Voice ID</span><input id="elevenLabsVoiceId" type="text" autocomplete="off" placeholder="Paste Palak M Voice ID" /></label><p id="elevenLabsStatus" class="voice-help" aria-live="polite"></p><div class="voice-actions"><button class="dialog-action" id="saveElevenLabs" type="button">Save connection</button><button class="dialog-action" id="testElevenLabs" type="button">Test Palak M</button><button class="dialog-action" id="clearElevenLabs" type="button">Clear</button></div><p class="provider-security-note">Key is kept only in this browser tab’s session storage and is sent directly to ElevenLabs for preview. For a public production app, use a server-side proxy instead of exposing an API key in the browser.</p></section><label class="settings-toggle-row"><span><strong>Reduce motion</strong><small>Pause the orb and ambient interface animations.</small></span><input class="toggle" id="motionToggle" type="checkbox" aria-label="Reduce motion" /></label><div class="dialog-note">Browser microphone audio is not stored. Closing this tab clears the ElevenLabs key and Voice ID.</div>`,
+      body: `<div class="dialog-status-list"><div class="dialog-status-row"><span>AI service</span><strong class="not-connected">Not configured</strong></div><div class="dialog-status-row"><span>Android app bridge</span><strong class="not-connected">Not attached</strong></div><div class="dialog-status-row"><span>Browser network</span><strong id="dialogNetwork">—</strong></div><div class="dialog-status-row"><span>Microphone permission</span><strong id="dialogMic">—</strong></div></div><section class="provider-setup" aria-labelledby="elevenLabsHeading"><div class="provider-setup-heading"><div><span class="section-overline">VOICE PROVIDER</span><h3 id="elevenLabsHeading">ElevenLabs · Palak M</h3></div><span class="provider-badge">OPTIONAL</span></div><label class="voice-field"><span>API key</span><input id="elevenLabsApiKey" type="password" autocomplete="off" placeholder="xi-api-key…" /></label><label class="voice-field"><span>Voice ID</span><input id="elevenLabsVoiceId" type="text" autocomplete="off" placeholder="Paste Palak M Voice ID" /></label><p id="elevenLabsStatus" class="voice-help" aria-live="polite"></p><div class="voice-actions"><button class="dialog-action" id="saveElevenLabs" type="button">Save connection</button><button class="dialog-action" id="testElevenLabs" type="button">Test Palak M</button><button class="dialog-action" id="clearElevenLabs" type="button">Clear</button></div><p class="provider-security-note">Key is kept only in this browser tab’s session storage and is sent directly to ElevenLabs for preview. For a public production app, use a server-side proxy instead of exposing an API key in the browser.</p></section><section class="provider-setup update-setup" aria-labelledby="updateHeading"><div class="provider-setup-heading"><div><span class="section-overline">APP MAINTENANCE</span><h3 id="updateHeading">PARUU updates</h3></div><span class="provider-badge">v${APP_VERSION}</span></div><p id="updateStatus" class="voice-help">Check GitHub Releases for a newer APK.</p><div class="voice-actions"><button class="dialog-action" id="checkForUpdates" type="button">Check for updates</button><button class="dialog-action" id="downloadUpdate" type="button" disabled>Download update</button></div><p class="provider-security-note">An update can install over the old app only when the APK keeps the same app ID and signing key and has a higher Android versionCode. Uninstalling is not required in that case.</p></section><label class="settings-toggle-row"><span><strong>Reduce motion</strong><small>Pause the orb and ambient interface animations.</small></span><input class="toggle" id="motionToggle" type="checkbox" aria-label="Reduce motion" /></label><div class="dialog-note">Browser microphone audio is not stored. Closing this tab clears the ElevenLabs key and Voice ID.</div>`,
     },
   };
 
@@ -720,6 +796,8 @@
         state.elevenLabs = { apiKey, voiceId };
         speakWithElevenLabs('नमस्ते, मैं पारू हूँ। यह Palak M voice का test है।');
       });
+      $('#checkForUpdates', ui.dialogContent).addEventListener('click', checkForUpdates);
+      $('#downloadUpdate', ui.dialogContent).addEventListener('click', downloadUpdate);
     }
     if (!ui.dialog.open) ui.dialog.showModal();
     $('#closeDialog').focus();

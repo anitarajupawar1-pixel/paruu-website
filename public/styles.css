@@ -124,7 +124,9 @@ h1 em { font-weight: 400; font-style: normal; color: #96dcd5; }
 .voice-field select { width: 100%; min-height: 39px; padding: 0 10px; border: 1px solid var(--line-strong); border-radius: 6px; color: #d5e3df; background: #101f20; font: 10px var(--sans); }
 .voice-help { margin: 0; color: #80928f; font-size: 9px; line-height: 1.6; }
 .voice-help.is-warn { color: #d8bf93; }
+.voice-help.is-good { color: #95d0b2; }
 .provider-setup { display: grid; gap: 10px; margin-top: 18px; padding: 13px; border: 1px solid rgba(149,187,184,.13); border-radius: 7px; background: rgba(3,10,11,.28); }
+.update-setup { margin-top: 12px; }
 .provider-setup-heading { display: flex; align-items: flex-start; justify-content: space-between; gap: 12px; }
 .provider-setup-heading h3 { margin: 4px 0 0; color: #c9d8d5; font-size: 13px; font-weight: 600; }
 .provider-badge { color: #8ab6b0; font: 7px var(--mono); letter-spacing: .1em; }
