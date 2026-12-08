@@ -4,6 +4,14 @@
   "private": true,
   "type": "module",
   "scripts": {
-    "dev": "python3 -m http.server 3000 --bind 0.0.0.0 --directory public"
+    "dev": "node server.mjs",
+    "start": "node server.mjs"
+  },
+  "dependencies": {
+    "@capacitor/android": "^9.1.1",
+    "@capacitor/core": "^9.1.1"
+  },
+  "devDependencies": {
+    "@capacitor/cli": "^9.1.1"
   }
 }
