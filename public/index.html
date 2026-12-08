@@ -20,10 +20,16 @@
           <span class="brand-copy"><strong>PARUU</strong><small>PERSONAL AI</small></span>
         </a>
         <div class="topbar-center"><span class="topbar-kicker">VOICE-FIRST COMPANION</span><span class="topbar-divider"></span><span class="session-label">SESSION <b id="sessionTimer">00:00</b></span></div>
-        <div class="connection-pill" id="connectionPill" aria-live="polite">
-          <span class="status-dot dot-warn" id="connectionDot"></span>
-          <span id="connectionLabel">AI link unavailable</span>
-          <span class="pill-chevron" aria-hidden="true">⌄</span>
+        <div class="topbar-actions">
+          <button class="music-toggle" id="musicToggle" type="button" aria-pressed="false" aria-label="Start PARUU ambience">
+            <span class="music-toggle-icon" aria-hidden="true"><span></span><span></span><span></span></span>
+            <span id="musicToggleText">Ambience off</span>
+          </button>
+          <div class="connection-pill" id="connectionPill" aria-live="polite">
+            <span class="status-dot dot-warn" id="connectionDot"></span>
+            <span id="connectionLabel">AI link unavailable</span>
+            <span class="pill-chevron" aria-hidden="true">⌄</span>
+          </div>
         </div>
       </header>
 
@@ -110,6 +116,9 @@
       <dialog class="control-dialog" id="controlDialog" aria-labelledby="dialogTitle">
         <div class="dialog-panel"><div class="dialog-topline"><span class="section-overline">PARUU / CONTROL ROOM</span><button class="dialog-close" id="closeDialog" type="button" aria-label="Close panel">×</button></div><div id="dialogContent"></div></div>
       </dialog>
+      <audio id="backgroundMusic" loop preload="metadata" aria-label="PARUU background instrumental music">
+        <source src="/assets/paruu-background.mp3" type="audio/mpeg" />
+      </audio>
       <div class="toast" id="toast" role="status" aria-live="polite"></div>
     </div>
   </body>

@@ -20,6 +20,7 @@
     toastTimer: 0,
     previousDialogFocus: null,
     microphoneMessage: '',
+    musicEnabled: false,
   };
 
   const ui = {
@@ -40,6 +41,9 @@
     batteryValue: $('#batteryValue'),
     connectionDot: $('#connectionDot'),
     connectionLabel: $('#connectionLabel'),
+    musicToggle: $('#musicToggle'),
+    musicToggleText: $('#musicToggleText'),
+    backgroundMusic: $('#backgroundMusic'),
     sessionTimer: $('#sessionTimer'),
     sessionTimerSide: $('#sessionTimerSide'),
     dialog: $('#controlDialog'),
@@ -434,6 +438,38 @@
     state.toastTimer = window.setTimeout(() => ui.toast.classList.remove('is-visible'), 3800);
   }
 
+  function renderMusicState() {
+    const playing = state.musicEnabled && !ui.backgroundMusic.paused;
+    ui.musicToggle.setAttribute('aria-pressed', String(playing));
+    ui.musicToggle.setAttribute('aria-label', playing ? 'Pause PARUU ambience' : 'Start PARUU ambience');
+    ui.musicToggleText.textContent = playing ? 'Ambience on' : 'Ambience off';
+    ui.musicToggle.classList.toggle('is-playing', playing);
+  }
+
+  async function startMusic({ showError = false } = {}) {
+    try {
+      ui.backgroundMusic.volume = 0.2;
+      await ui.backgroundMusic.play();
+      state.musicEnabled = true;
+      renderMusicState();
+    } catch (_) {
+      state.musicEnabled = false;
+      renderMusicState();
+      if (showError) showToast('Tap the ambience button to start the music.');
+    }
+  }
+
+  function stopMusic() {
+    ui.backgroundMusic.pause();
+    state.musicEnabled = false;
+    renderMusicState();
+  }
+
+  function toggleMusic() {
+    if (state.musicEnabled && !ui.backgroundMusic.paused) stopMusic();
+    else startMusic({ showError: true });
+  }
+
   function elapsedTime() {
     const seconds = Math.floor((Date.now() - state.startedAt) / 1000);
     const minutes = Math.floor(seconds / 60);
@@ -580,6 +616,14 @@
   }
 
   ui.micToggle.addEventListener('click', startMicrophone);
+  ui.musicToggle.addEventListener('click', toggleMusic);
+  ui.backgroundMusic.addEventListener('play', renderMusicState);
+  ui.backgroundMusic.addEventListener('pause', renderMusicState);
+  ['pointerdown', 'keydown'].forEach(eventName => {
+    document.addEventListener(eventName, event => {
+      if (!state.musicEnabled && event.target !== ui.musicToggle && !ui.musicToggle.contains(event.target)) startMusic();
+    }, { once: true, passive: true });
+  });
   $('#closeDialog').addEventListener('click', closePanel);
   ui.dialog.addEventListener('close', () => state.previousDialogFocus?.focus?.());
   ui.dialog.addEventListener('click', event => {
@@ -613,5 +657,6 @@
   updateBattery();
   updateSessionTimer();
   updateMicPermission();
+  renderMusicState();
   window.setInterval(updateSessionTimer, 1000);
 })();
