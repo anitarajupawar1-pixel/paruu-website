@@ -19,6 +19,7 @@
     startedAt: Date.now(),
     toastTimer: 0,
     previousDialogFocus: null,
+    microphoneMessage: '',
   };
 
   const ui = {
@@ -60,7 +61,7 @@
 
   const stateCopy = {
     idle: { label: 'IDLE', mode: 'STANDBY', title: 'Ready when you are.', sub: 'Grok and the Android voice service aren’t connected to this dashboard.' },
-    listening: { label: 'LISTENING', mode: 'INPUT ACTIVE', title: 'Microphone is active.', sub: 'Browser speech recognition is active. Text is not sent to Grok.' },
+    listening: { label: 'LISTENING', mode: 'INPUT ACTIVE', title: 'Microphone is active.', sub: 'Browser speech recognition is active. Audio handling follows the browser speech service privacy rules; recognized text is not sent to Grok.' },
     muted: { label: 'MUTED', mode: 'INPUT PAUSED', title: 'Microphone is off.', sub: 'No audio is being captured. You can enable the browser mic when you choose.' },
     error: { label: 'ERROR', mode: 'CHECK INPUT', title: 'Microphone unavailable.', sub: 'Check browser permission or device availability, then try again.' },
     thinking: { label: 'THINKING', mode: 'AI PROCESSING', title: 'Working through it.', sub: 'This state appears when an AI service reports that it is processing.' },
@@ -76,7 +77,11 @@
     ui.stateLabel.textContent = copy.label;
     ui.visualizerMode.textContent = copy.mode;
     ui.assistantHeadline.textContent = copy.title;
-    ui.assistantSubline.textContent = copy.sub;
+    ui.assistantSubline.textContent = next === 'error' && state.microphoneMessage
+      ? state.microphoneMessage
+      : next === 'listening' && state.stream && !state.recognizing
+        ? 'Microphone input is measured locally. Browser speech-to-text is unavailable or inactive.'
+        : copy.sub;
     ui.stateDot.className = `state-dot ${next === 'error' ? 'is-error' : ''}`;
     const micActive = Boolean(state.stream || state.recognizing);
     ui.micToggle.setAttribute('aria-pressed', String(micActive));
@@ -84,19 +89,24 @@
     const micStatus = state.recognizing ? 'Listening · speech'
       : state.stream ? 'Active · local'
       : state.micPermission === 'denied' ? 'Blocked'
-        : state.micPermission === 'granted' ? 'Allowed · off'
-          : next === 'error' ? 'Unavailable' : 'Off';
+        : next === 'error' ? 'Unavailable'
+          : state.micPermission === 'granted' ? 'Allowed · off' : 'Off';
     ui.deviceMicValue.textContent = micStatus;
     ui.deviceMicValue.className = `metric-value${micActive ? ' is-good' : (state.micPermission === 'denied' || next === 'error') ? ' is-warn' : ''}`;
     ui.waveformBadge.classList.toggle('is-live', Boolean(state.stream));
     ui.waveformBadge.innerHTML = `<i></i> ${state.stream ? 'LIVE INPUT' : state.recognizing ? 'VOICE RECOGNITION' : next === 'error' ? 'UNAVAILABLE' : 'WAITING'}`;
-    ui.waveformDescription.textContent = state.stream ? 'Measured from browser microphone' : state.recognizing ? 'Speech recognition active · level unavailable' : 'No microphone data';
+    ui.waveformDescription.textContent = state.stream ? (state.analyser ? 'Measured from browser microphone' : 'Microphone active · level unavailable') : state.recognizing ? 'Speech recognition active · level unavailable' : 'No microphone data';
     const navMic = $('[data-action="mic"]');
     if (navMic) navMic.setAttribute('aria-pressed', String(micActive));
+    const voiceListen = $('#voiceListen', ui.dialogContent);
+    if (voiceListen) {
+      voiceListen.textContent = micActive ? 'Stop microphone' : (voiceListen.dataset.idleLabel || 'Start speaking');
+      voiceListen.setAttribute('aria-pressed', String(micActive));
+    }
     const copyLine = state.recognizing
-      ? 'Browser speech recognition is active. Recognized text is not sent to Grok.'
+      ? 'Browser speech recognition is active. Audio handling follows the browser speech service privacy rules; recognized text is not sent to Grok.'
       : next === 'listening'
-      ? 'Microphone on · input is analyzed locally and is not recorded or sent.'
+      ? 'Microphone on · input is measured locally and is not recorded or sent.'
       : next === 'error'
         ? 'Microphone access failed. No audio is being captured.'
         : 'Microphone off. No audio is being captured or sent.';
@@ -141,72 +151,125 @@
     state.animationFrame = requestAnimationFrame(draw);
   }
 
+  function hasSpeechRecognition() {
+    return Boolean(window.SpeechRecognition || window.webkitSpeechRecognition);
+  }
+
+  function hasMicrophoneInput() {
+    return Boolean(navigator.mediaDevices?.getUserMedia || hasSpeechRecognition());
+  }
+
+  function isSecureMicrophoneContext() {
+    const localHost = ['localhost', '127.0.0.1', '::1'].includes(location.hostname);
+    return typeof window.isSecureContext === 'boolean'
+      ? window.isSecureContext || localHost
+      : location.protocol === 'https:' || localHost;
+  }
+
+  function microphoneBlockedByPolicy() {
+    const policy = document.permissionsPolicy || document.featurePolicy;
+    return Boolean(policy?.allowsFeature && !policy.allowsFeature('microphone'));
+  }
+
+  function microphoneFailureMessage(error) {
+    if (!isSecureMicrophoneContext()) return 'Microphone access requires a secure HTTPS page. Open the HTTPS PARUU link and try again.';
+    if (error?.name === 'NotAllowedError' || error?.name === 'SecurityError') {
+      return microphoneBlockedByPolicy()
+        ? 'This embedded view blocks microphone access. Open PARUU directly in Chrome, allow the microphone for the site, and try again.'
+        : 'Microphone permission is blocked. Set this site to Allow in browser permissions, then check Android Settings → Apps → your browser → Permissions → Microphone and reload.';
+    }
+    if (error?.name === 'NotFoundError') return 'No microphone was found. Connect or enable a microphone, then try again.';
+    if (error?.name === 'NotReadableError' || error?.name === 'AbortError') return 'The microphone is busy or unavailable. Close other apps using it and try again.';
+    if (error?.name === 'OverconstrainedError') return 'The browser could not use this microphone with its current settings. Try another microphone or browser.';
+    return 'Microphone could not be started. Check browser and device microphone access, then try again.';
+  }
+
+  function setMicrophoneControlsDisabled(disabled) {
+    ui.micToggle.disabled = disabled;
+    $$('[data-action="mic"]').forEach(button => { button.disabled = disabled; });
+    const voiceListen = $('#voiceListen', ui.dialogContent);
+    if (voiceListen) voiceListen.disabled = disabled || !hasMicrophoneInput();
+  }
+
   async function startMicrophone() {
     if (state.microphoneStarting) return;
-    if (state.recognizing) {
-      state.recognition?.stop();
-      state.recognizing = false;
-      setState('muted');
-      return;
-    }
-    if (state.stream) {
+    if (state.stream || state.recognizing) {
       stopMicrophone('muted');
       return;
     }
-    if (window.SpeechRecognition || window.webkitSpeechRecognition) {
-      startSpeechRecognition();
-      return;
-    }
-    if (!navigator.mediaDevices?.getUserMedia) {
+    if (!isSecureMicrophoneContext()) {
+      state.microphoneMessage = microphoneFailureMessage();
       setState('error');
-      showToast('Is browser mein speech recognition available nahi hai.');
+      showToast(state.microphoneMessage);
       return;
     }
+
+    const speechRecognitionAvailable = hasSpeechRecognition();
+    const getUserMedia = navigator.mediaDevices?.getUserMedia;
+    if (!getUserMedia) {
+      if (speechRecognitionAvailable) {
+        state.microphoneMessage = '';
+        startSpeechRecognition();
+        return;
+      }
+      state.microphoneMessage = 'This browser does not provide microphone input. Open PARUU in a supported browser and try again.';
+      setState('error');
+      showToast(state.microphoneMessage);
+      return;
+    }
+
     state.microphoneStarting = true;
-    ui.micToggle.disabled = true;
+    state.microphoneMessage = '';
     ui.micButtonText.textContent = 'Requesting…';
-    $$('[data-action="mic"]').forEach(button => { button.disabled = true; });
+    setMicrophoneControlsDisabled(true);
     try {
-      const stream = await navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: true, noiseSuppression: true, autoGainControl: true }, video: false });
+      // Run from the user's tap so the browser can request microphone permission
+      // before the optional browser speech-recognition service starts.
+      const stream = await getUserMedia.call(navigator.mediaDevices, { audio: true, video: false });
       state.stream = stream;
+      state.micPermission = 'granted';
       if (document.hidden) {
-        releaseAudio();
-        setState('muted');
+        stopMicrophone('muted');
         return;
       }
-      const AudioContextClass = window.AudioContext || window.webkitAudioContext;
-      if (!AudioContextClass) {
-        stream.getTracks().forEach(track => track.stop());
-        state.stream = null;
-        setState('error');
-        showToast('This browser cannot display microphone input levels.');
-        return;
-      }
-      state.audioContext = new AudioContextClass();
-      await state.audioContext.resume();
-      state.analyser = state.audioContext.createAnalyser();
-      state.analyser.fftSize = 256;
-      state.analyser.smoothingTimeConstant = 0.72;
-      state.source = state.audioContext.createMediaStreamSource(stream);
-      state.source.connect(state.analyser);
-      setState('listening');
-      renderAudio();
       stream.getAudioTracks().forEach(track => track.addEventListener('ended', () => {
         if (state.stream === stream) stopMicrophone('muted');
       }, { once: true }));
+
+      const AudioContextClass = window.AudioContext || window.webkitAudioContext;
+      if (AudioContextClass) {
+        try {
+          state.audioContext = new AudioContextClass();
+          await state.audioContext.resume();
+          state.analyser = state.audioContext.createAnalyser();
+          state.analyser.fftSize = 256;
+          state.analyser.smoothingTimeConstant = 0.72;
+          state.source = state.audioContext.createMediaStreamSource(stream);
+          state.source.connect(state.analyser);
+        } catch (_) {
+          if (state.audioContext) state.audioContext.close().catch(() => {});
+          state.audioContext = null;
+          state.analyser = null;
+          state.source = null;
+        }
+      }
+
+      setState('listening');
+      if (state.analyser) renderAudio();
+      if (speechRecognitionAvailable) {
+        if (!startSpeechRecognition()) showToast('Mic access is active locally, but browser speech recognition could not start.');
+      } else {
+        showToast('Mic access is active locally. Speech-to-text is not available in this browser.');
+      }
     } catch (error) {
       releaseAudio();
+      state.micPermission = error?.name === 'NotAllowedError' || error?.name === 'SecurityError' ? 'denied' : 'unknown';
+      state.microphoneMessage = microphoneFailureMessage(error);
       setState('error');
-      const reason = error?.name === 'NotAllowedError' || error?.name === 'SecurityError'
-        ? 'Microphone permission was denied. Allow it in your browser settings to try again.'
-        : error?.name === 'NotFoundError'
-          ? 'No microphone was found on this device.'
-          : 'Microphone could not be started. Check browser permission and try again.';
-      showToast(reason);
+      showToast(state.microphoneMessage);
     } finally {
       state.microphoneStarting = false;
-      ui.micToggle.disabled = false;
-      $$('[data-action="mic"]').forEach(button => { button.disabled = false; });
+      setMicrophoneControlsDisabled(false);
     }
   }
 
@@ -237,21 +300,41 @@
       recognition.onerror = event => {
         state.recognizing = false;
         state.recognition = null;
-        setState('error');
-        showToast(event.error === 'not-allowed' ? 'Mic permission allow karke phir koshish karein.' : `Speech recognition: ${event.error}`);
+        try { recognition.stop(); } catch (_) { /* recognition may already be stopped */ }
+        const message = event.error === 'not-allowed'
+          ? 'Browser speech recognition is blocked. Allow microphone access for this site and try again.'
+          : event.error === 'no-speech'
+            ? 'No speech was detected. Keep the microphone on and try again.'
+            : `Browser speech recognition failed (${event.error}).`;
+        if (state.stream) {
+          setState('listening');
+          showToast(`${message} Microphone access remains local; speech-to-text is unavailable.`);
+        } else {
+          state.microphoneMessage = message;
+          setState('error');
+          showToast(message);
+        }
       };
       recognition.onend = () => {
         state.recognizing = false;
         state.recognition = null;
-        if (state.assistant === 'listening') setState('muted');
+        if (state.stream && state.assistant === 'listening') setState('listening');
+        else if (state.assistant === 'listening') setState('muted');
       };
       recognition.start();
       return true;
     } catch (error) {
       state.recognizing = false;
       state.recognition = null;
-      setState('error');
-      showToast(`Speech recognition start nahi ho saka: ${error.message || 'browser error'}`);
+      const message = `Browser speech recognition could not start${error?.message ? `: ${error.message}` : '.'}`;
+      if (state.stream) {
+        setState('listening');
+        showToast(`${message} Microphone input remains active locally.`);
+      } else {
+        state.microphoneMessage = message;
+        setState('error');
+        showToast(message);
+      }
       return false;
     }
   }
@@ -332,6 +415,14 @@
   }
 
   function stopMicrophone(next = 'muted') {
+    const recognition = state.recognition;
+    state.recognition = null;
+    state.recognizing = false;
+    if (recognition) {
+      recognition.onend = null;
+      recognition.onerror = null;
+      try { recognition.stop(); } catch (_) { /* recognition may already be stopped */ }
+    }
     releaseAudio();
     setState(next);
   }
@@ -391,10 +482,14 @@
         state.micPermission = permission.state;
         if (state.stream) return;
         if (permission.state === 'denied') {
+          state.microphoneMessage = microphoneFailureMessage({ name: 'NotAllowedError' });
           setState('error');
         } else {
           ui.deviceMicValue.textContent = permission.state === 'granted' ? 'Allowed · off' : 'Off';
-          if (state.assistant === 'error' && permission.state !== 'denied') setState('idle');
+          if (state.assistant === 'error' && permission.state !== 'denied') {
+            state.microphoneMessage = '';
+            setState('idle');
+          }
         }
       };
       update();
@@ -447,24 +542,21 @@
     ui.dialogContent.innerHTML = `<h2 id="dialogTitle" class="dialog-title">${panel.title}</h2><p class="dialog-lead">${panel.lead}</p>${panel.body}`;
     if (name === 'voice') {
       const recognitionAvailable = Boolean(window.SpeechRecognition || window.webkitSpeechRecognition);
+      const microphoneAvailable = Boolean(navigator.mediaDevices?.getUserMedia);
       const synthAvailable = Boolean(window.speechSynthesis && window.SpeechSynthesisUtterance);
-      $('#recognitionStatus', ui.dialogContent).textContent = `Speech input: ${recognitionAvailable ? 'इस browser में उपलब्ध' : 'इस browser में उपलब्ध नहीं'}`;
+      $('#recognitionStatus', ui.dialogContent).textContent = `Microphone: ${microphoneAvailable ? 'इस browser में उपलब्ध; tap पर permission माँगी जाएगी' : recognitionAvailable ? 'speech service से जुड़ा' : 'इस browser में उपलब्ध नहीं'}`;
       $('#speechStatus', ui.dialogContent).textContent = `Speech output: ${synthAvailable ? 'इस browser में उपलब्ध' : 'इस browser में उपलब्ध नहीं'}`;
-      $('#voiceListen', ui.dialogContent).disabled = !recognitionAvailable;
+      const voiceListen = $('#voiceListen', ui.dialogContent);
+      voiceListen.dataset.idleLabel = `Start ${selectedLanguage() === 'hi-IN' ? 'Hindi' : 'English'} voice input`;
+      voiceListen.textContent = state.stream || state.recognizing ? 'Stop microphone' : voiceListen.dataset.idleLabel;
+      voiceListen.disabled = !microphoneAvailable && !recognitionAvailable;
       $('#voiceTest', ui.dialogContent).disabled = !synthAvailable;
-      $('#voiceListen', ui.dialogContent).addEventListener('click', () => {
-        if (state.recognizing) {
-          state.recognition?.stop();
-          state.recognizing = false;
-          setState('muted');
-        } else {
-          startSpeechRecognition();
-        }
-      });
+      voiceListen.addEventListener('click', startMicrophone);
       $('#voiceTest', ui.dialogContent).addEventListener('click', speakPreview);
       $('#voiceLanguage', ui.dialogContent).addEventListener('change', event => {
         const button = $('#voiceListen', ui.dialogContent);
-        button.textContent = `Start ${event.target.value === 'hi-IN' ? 'Hindi' : 'English'} voice input`;
+        button.dataset.idleLabel = `Start ${event.target.value === 'hi-IN' ? 'Hindi' : 'English'} voice input`;
+        if (!state.stream && !state.recognizing) button.textContent = button.dataset.idleLabel;
       });
       refreshSpeechVoices();
     }
@@ -510,11 +602,11 @@
   }));
   window.addEventListener('online', updateNetworkStatus);
   window.addEventListener('offline', updateNetworkStatus);
-  window.addEventListener('pagehide', () => releaseAudio());
+  window.addEventListener('pagehide', () => stopMicrophone('muted'));
   document.addEventListener('visibilitychange', () => {
     // Keep an explicitly enabled mic active in the foreground; stop immediately
     // when the page is backgrounded to avoid silent background capture.
-    if (document.hidden && state.stream) stopMicrophone('muted');
+    if (document.hidden && (state.stream || state.recognizing)) stopMicrophone('muted');
   });
 
   updateNetworkStatus();
