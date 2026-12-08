@@ -416,7 +416,22 @@
     voice: {
       title: 'Voice settings',
       lead: 'Choose Hindi or English input and preview a voice supplied by this browser.',
-      body: `<div class="voice-controls"><div class="voice-capabilities"><p id="recognitionStatus" class="voice-help"></p><p id="speechStatus" class="voice-help"></p></div><label class="voice-field"><span>Language</span><select id="voiceLanguage"><option value="hi-IN">Hindi · भारत</option><option value="en-IN">English · India</option><option value="en-US">English · US</option></select></label><label class="voice-field"><span>Browser voice</span><select id="voiceChoice" aria-label="Browser speech voice"><option>Loading browser voices…</option></select></label><p id="voiceStatus" class="voice-help" aria-live="polite">Checking browser voice support…</p><div class="voice-actions"><button class="dialog-action" id="voiceListen" type="button">Start Hindi voice input</button><button class="dialog-action" id="voiceTest" type="button">Play voice sample</button></div><p id="transcriptPreview" class="voice-transcript" aria-live="polite">बोले गए शब्द यहाँ दिखेंगे।</p></div><div class="dialog-note">यह browser की built-in speech सुविधा है, Android provider नहीं। Speech recognition browser के अपने service/privacy नियमों पर निर्भर हो सकती है; text Grok को नहीं भेजा जाता।</div>`,
+      body: `<div class="voice-controls">
+        <div class="voice-capabilities"><p id="recognitionStatus" class="voice-help"></p><p id="speechStatus" class="voice-help"></p></div>
+        <label class="voice-field"><span>Language</span><select id="voiceLanguage"><option value="hi-IN">Hindi · भारत</option><option value="en-IN">English · India</option><option value="en-US">English · US</option></select></label>
+        <label class="voice-field"><span>Browser voice</span><select id="voiceChoice" aria-label="Browser speech voice"><option>Loading browser voices…</option></select></label>
+        <p id="voiceStatus" class="voice-help" aria-live="polite">Checking browser voice support…</p>
+        <div class="voice-actions"><button class="dialog-action" id="voiceListen" type="button">Start Hindi voice input</button><button class="dialog-action" id="voiceTest" type="button">Play voice sample</button></div>
+        <p id="transcriptPreview" class="voice-transcript" aria-live="polite">बोले गए शब्द यहाँ दिखेंगे।</p>
+        <section class="voice-reference" aria-label="Original reference recording">
+          <div class="voice-reference-heading"><strong>Original reference recording</strong><span>VOICE + MUSIC</span></div>
+          <p>मूल audio में दोनों speakers और background music साथ हैं। इसे केवल Play दबाने पर सुनें।</p>
+          <audio id="voiceReference" controls preload="none" aria-label="Play the exact original recording with both speakers and music">
+            <source src="/assets/paruu-voice-reference.m4a" type="audio/mp4">
+            आपका browser audio playback support नहीं करता।
+          </audio>
+        </section>
+      </div><div class="dialog-note">यह browser की built-in speech सुविधा है, Android provider नहीं। Reference player मूल recording चलाता है; यह voice cloning या लगातार background music नहीं है। Speech recognition browser के अपने service/privacy नियमों पर निर्भर हो सकती है; text Grok को नहीं भेजा जाता।</div>`,
     },
     settings: {
       title: 'Settings & privacy',
