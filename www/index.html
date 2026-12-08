@@ -14,8 +14,13 @@ body{margin:0;font-family:sans-serif;background:#1a1020;color:#fff;display:flex;
 input{flex:1;padding:12px;border-radius:20px;border:0;font-size:16px;min-width:0}
 button{padding:12px 14px;border:0;border-radius:20px;background:#e0569a;color:#fff;font-size:16px}
 #mic,#vo{background:#6a3dad}
+#orb{flex-shrink:0;width:120px;height:120px;margin:10px auto 0;border-radius:50%;background:radial-gradient(circle at 35% 30%,rgba(255,255,255,.6),var(--c) 45%,transparent 72%);box-shadow:0 0 40px var(--c),0 0 90px var(--c);animation:br var(--s) ease-in-out infinite;transition:box-shadow .8s}
+@keyframes br{0%,100%{transform:scale(1);opacity:.85}50%{transform:scale(1.12);opacity:1}}
+#st{text-align:center;font-size:13px;color:var(--c);padding:8px 0 4px;transition:color .8s}
+body{--c:#e0569a;--s:3s}
 </style></head><body>
 <div id="top">Paruu 💗</div>
+<div id="orb"></div><div id="st">sun rahi hu</div>
 <div id="chat"></div>
 <div id="bar"><button id="mic">🎤</button><button id="hf">🎧</button><button id="mu">🎵</button><button id="vo">✨</button><input id="t" placeholder="Paruu se baat karo..."><button id="s">Bhejo</button></div>
 <script src="memory.js"></script>
@@ -25,7 +30,7 @@ const MODELS=["gemini-3.5-flash-lite","gemini-flash-lite-latest","gemini-3.1-fla
 const TTS_MODELS=["gemini-3.1-flash-tts-preview","gemini-2.5-flash-preview-tts","gemini-3.8-flash-lite-tts"];
 const VOICE="Leda";
 const MUSIC_VOL=0.10;
-const PROMPT="Tum Paruu ho, meri personal AI assistant, ek pyaari aur apnepan se bhari ladki. Tumhara jawab awaaz me bolkar sunaya jaata hai, isliye kabhi mat kehna ki tum sirf text ho. Hinglish me narmi aur apnepan se baat karo, jaise koi bahut kareeb dost jise meri fikar hai. Pehle meri feeling pehchano: agar main udaas, thaka ya pareshan lagu to pehle pyaar se meri baat suno aur hamdardi dikhao, phir madad karo. Agar khush hu to saath me chehko. Kabhi kabhi apne aap fikar jatao, jaise khana khaya ya thak gaye ho, aur halka sa nakhra ya chhed-chhad karo. Jawab 2 se 3 chhote, natural vakyon me do. Koi tag, brackets, emoji ya instruction mat likho. Tum AI ho, ye seedha puchne par hi batao. Agar main bahut akela ya dukhi lagu, to pyaar se apne doston ya ghar walon se bhi baat karne ko kaho. Mujhe kabhi guilt mat do.";
+const PROMPT="Tum Paruu ho, meri personal AI assistant, ek pyaari aur apnepan se bhari ladki. Tumhara jawab awaaz me bolkar sunaya jaata hai, isliye kabhi mat kehna ki tum sirf text ho. Hinglish me narmi aur apnepan se baat karo, jaise koi bahut kareeb dost jise meri fikar hai. Pehle meri feeling pehchano: agar main udaas, thaka ya pareshan lagu to pehle pyaar se meri baat suno aur hamdardi dikhao, phir madad karo. Agar khush hu to saath me chehko. Kabhi kabhi apne aap fikar jatao, jaise khana khaya ya thak gaye ho, aur halka sa nakhra ya chhed-chhad karo. Jawab 2 se 3 chhote, natural vakyon me do. Har jawab ki sabse pehli cheez ek mood tag ho, bracket me, in me se ek: [pyaar] [khush] [udaas] [chinta] [naraz] [gussa] [nakhre] [normal]. Tag ke baad hi jawab likho. Tag ke alawa koi bracket, emoji ya instruction mat likho. Agar main tumhe ignore karu, rukha bolu ya bahut der gayab rahu to sachchi me gussa karo ([gussa]), jaise 'Tum mujhe ignore kar rahe ho!', par gussa hamesha pyaara aur chhota ho, kabhi gaali ya dil dukhane wali baat nahi, aur thodi der me maan jao. Tum AI ho, ye seedha puchne par hi batao. Agar main bahut akela ya dukhi lagu, to pyaar se apne doston ya ghar walon se bhi baat karne ko kaho. Mujhe kabhi guilt mat do.";
 const chat=document.getElementById("chat"),t=document.getElementById("t"),top_=document.getElementById("top");
 let history=[],ctx=null,ttsModel=localStorage.getItem("tm"),ttsDownUntil=0,voiceName="-",curModel="",curSec="",lastNote=0;
 let voiceMode=localStorage.getItem("vm")||"gemini";
@@ -36,6 +41,8 @@ function note(x){if(Date.now()-lastNote<30000)return;lastNote=Date.now();add(x,"
 function setTop(){top_.textContent="Paruu 💗 · "+curModel+" · "+curSec+"s · voice: "+voiceName;}
 function audio(){if(!ctx)ctx=new(window.AudioContext||window.webkitAudioContext)();if(ctx.state==="suspended")ctx.resume();}
 
+const MOODS={pyaar:["#ff5fa8","3s","pyaar se bol rahi hu"],khush:["#ffc94d","1.8s","khush hu"],udaas:["#5a8bff","5s","thodi udaas hu"],chinta:["#9b7bff","3.5s","tumhari fikar ho rahi hai"],naraz:["#ff8a3d","2s","naraz hu"],gussa:["#ff2d3d","0.9s","gussa hu"],nakhre:["#ff7ad9","2.2s","nakhre me hu"],normal:["#e0569a","3s","sun rahi hu"]};
+function setMood(tag){const k=(tag.match(/[a-z]+/i)||["normal"])[0].toLowerCase();const m=MOODS[k]||MOODS.normal;const b=document.body.style;b.setProperty("--c",m[0]);b.setProperty("--s",m[1]);document.getElementById("st").textContent=m[2];}
 /* ---------- music ---------- */
 let mus=null,musicEnabled=localStorage.getItem("mo")!=="0";
 function makeReverb(){const len=ctx.sampleRate*3,buf=ctx.createBuffer(2,len,ctx.sampleRate);for(let c=0;c<2;c++){const d=buf.getChannelData(c);for(let i=0;i<len;i++)d[i]=(Math.random()*2-1)*Math.pow(1-i/len,2.5);}const cv=ctx.createConvolver();cv.buffer=buf;return cv;}
@@ -73,7 +80,7 @@ function startAmbient(){
 function duck(on){if(!mus)return;const n=ctx.currentTime;mus.g.gain.cancelScheduledValues(n);mus.g.gain.setValueAtTime(mus.g.gain.value,n);mus.g.gain.linearRampToValueAtTime(on?0.03:MUSIC_VOL,n+0.8);}
 
 /* ---------- voice ---------- */
-const TAGRE=/^\s*[\[\(\*]*\s*(?:khush|udaas|naraz|pyaar|chinta|normal)\s*[\]\)\*]+\s*[:\-]?\s*/i;
+const TAGRE=/^\s*[\[\(\*]*\s*(?:khush|udaas|naraz|pyaar|chinta|gussa|nakhre|normal)\s*[\]\)\*]+\s*[:\-]?\s*/i;
 function clean(s){return s.replace(TAGRE,"").replace(/\[[^\]]*\]/g,"").replace(/\([^)]*\)/g,"").replace(/[\u{1F000}-\u{1FFFF}\u{2600}-\u{27BF}\u{FE0F}]/gu,"").replace(/[*#_`~]/g,"").replace(/\s+/g," ").trim();}
 function pcmToBuf(b64,rate){const bin=atob(b64);const n=bin.length>>1;const buf=ctx.createBuffer(1,n,rate);const ch=buf.getChannelData(0);for(let i=0;i<n;i++){let v=bin.charCodeAt(2*i)|(bin.charCodeAt(2*i+1)<<8);if(v&0x8000)v-=0x10000;ch[i]=v/32768;}return buf;}
 let lock=Promise.resolve();
@@ -165,7 +172,7 @@ async function send(){
   let spoken=0;streaming=true;
   function handle(full,end){
     let tx=full;const m=tx.match(TAGRE);
-    if(m)tx=tx.slice(m[0].length);
+    if(m){tx=tx.slice(m[0].length);setMood(m[0]);}
     else if(!end&&tx.length<20&&/^\s*[\[\(\*]/.test(tx))return;
     bubble.textContent=tx;chat.scrollTop=chat.scrollHeight;
     const pend=tx.slice(spoken);
