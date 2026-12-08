@@ -8,6 +8,10 @@
     stream: null,
     micPermission: 'unknown',
     microphoneStarting: false,
+    recognition: null,
+    recognizing: false,
+    transcript: '',
+    speechVoices: [],
     audioContext: null,
     analyser: null,
     source: null,
@@ -56,11 +60,11 @@
 
   const stateCopy = {
     idle: { label: 'IDLE', mode: 'STANDBY', title: 'Ready when you are.', sub: 'Grok and the Android voice service aren’t connected to this dashboard.' },
-    listening: { label: 'LISTENING', mode: 'INPUT ACTIVE', title: 'Microphone is active.', sub: 'Local input-level display only. Speech recognition and AI replies are not connected.' },
+    listening: { label: 'LISTENING', mode: 'INPUT ACTIVE', title: 'Microphone is active.', sub: 'Browser speech recognition is active. Text is not sent to Grok.' },
     muted: { label: 'MUTED', mode: 'INPUT PAUSED', title: 'Microphone is off.', sub: 'No audio is being captured. You can enable the browser mic when you choose.' },
     error: { label: 'ERROR', mode: 'CHECK INPUT', title: 'Microphone unavailable.', sub: 'Check browser permission or device availability, then try again.' },
     thinking: { label: 'THINKING', mode: 'AI PROCESSING', title: 'Working through it.', sub: 'This state appears when an AI service reports that it is processing.' },
-    speaking: { label: 'SPEAKING', mode: 'VOICE OUTPUT', title: 'Speaking to you.', sub: 'This state appears when a connected voice service reports playback.' },
+    speaking: { label: 'SPEAKING', mode: 'VOICE OUTPUT', title: 'Speaking to you.', sub: 'Playing a sample with the browser speech engine.' },
   };
 
   function setState(next) {
@@ -74,20 +78,24 @@
     ui.assistantHeadline.textContent = copy.title;
     ui.assistantSubline.textContent = copy.sub;
     ui.stateDot.className = `state-dot ${next === 'error' ? 'is-error' : ''}`;
-    ui.micToggle.setAttribute('aria-pressed', String(Boolean(state.stream)));
-    ui.micButtonText.textContent = state.stream ? 'Stop mic' : 'Enable mic';
-    const micStatus = state.stream ? 'Active · local'
+    const micActive = Boolean(state.stream || state.recognizing);
+    ui.micToggle.setAttribute('aria-pressed', String(micActive));
+    ui.micButtonText.textContent = micActive ? 'Stop listening' : 'Start speaking';
+    const micStatus = state.recognizing ? 'Listening · speech'
+      : state.stream ? 'Active · local'
       : state.micPermission === 'denied' ? 'Blocked'
         : state.micPermission === 'granted' ? 'Allowed · off'
           : next === 'error' ? 'Unavailable' : 'Off';
     ui.deviceMicValue.textContent = micStatus;
-    ui.deviceMicValue.className = `metric-value${state.stream ? ' is-good' : (state.micPermission === 'denied' || next === 'error') ? ' is-warn' : ''}`;
+    ui.deviceMicValue.className = `metric-value${micActive ? ' is-good' : (state.micPermission === 'denied' || next === 'error') ? ' is-warn' : ''}`;
     ui.waveformBadge.classList.toggle('is-live', Boolean(state.stream));
-    ui.waveformBadge.innerHTML = `<i></i> ${state.stream ? 'LIVE INPUT' : next === 'error' ? 'UNAVAILABLE' : 'WAITING'}`;
-    ui.waveformDescription.textContent = state.stream ? 'Measured from browser microphone' : 'No microphone data';
+    ui.waveformBadge.innerHTML = `<i></i> ${state.stream ? 'LIVE INPUT' : state.recognizing ? 'VOICE RECOGNITION' : next === 'error' ? 'UNAVAILABLE' : 'WAITING'}`;
+    ui.waveformDescription.textContent = state.stream ? 'Measured from browser microphone' : state.recognizing ? 'Speech recognition active · level unavailable' : 'No microphone data';
     const navMic = $('[data-action="mic"]');
-    if (navMic) navMic.setAttribute('aria-pressed', String(Boolean(state.stream)));
-    const copyLine = next === 'listening'
+    if (navMic) navMic.setAttribute('aria-pressed', String(micActive));
+    const copyLine = state.recognizing
+      ? 'Browser speech recognition is active. Recognized text is not sent to Grok.'
+      : next === 'listening'
       ? 'Microphone on · input is analyzed locally and is not recorded or sent.'
       : next === 'error'
         ? 'Microphone access failed. No audio is being captured.'
@@ -135,13 +143,23 @@
 
   async function startMicrophone() {
     if (state.microphoneStarting) return;
+    if (state.recognizing) {
+      state.recognition?.stop();
+      state.recognizing = false;
+      setState('muted');
+      return;
+    }
     if (state.stream) {
       stopMicrophone('muted');
       return;
     }
+    if (window.SpeechRecognition || window.webkitSpeechRecognition) {
+      startSpeechRecognition();
+      return;
+    }
     if (!navigator.mediaDevices?.getUserMedia) {
       setState('error');
-      showToast('Microphone access is unavailable in this browser or context.');
+      showToast('Is browser mein speech recognition available nahi hai.');
       return;
     }
     state.microphoneStarting = true;
@@ -190,6 +208,108 @@
       ui.micToggle.disabled = false;
       $$('[data-action="mic"]').forEach(button => { button.disabled = false; });
     }
+  }
+
+  function selectedLanguage() {
+    return $('#voiceLanguage', ui.dialogContent)?.value || 'hi-IN';
+  }
+
+  function startSpeechRecognition() {
+    const API = window.SpeechRecognition || window.webkitSpeechRecognition;
+    if (!API) return false;
+    try {
+      const recognition = new API();
+      recognition.lang = selectedLanguage();
+      recognition.continuous = false;
+      recognition.interimResults = true;
+      state.recognition = recognition;
+      state.recognizing = true;
+      state.transcript = '';
+      setState('listening');
+      recognition.onresult = event => {
+        let text = '';
+        for (let i = event.resultIndex; i < event.results.length; i += 1) text += event.results[i][0].transcript;
+        state.transcript = text.trim();
+        const preview = $('#transcriptPreview', ui.dialogContent);
+        if (preview) preview.textContent = state.transcript || 'सुन रही हूँ…';
+        if (event.results[event.results.length - 1]?.isFinal && state.transcript) showTranscript(state.transcript);
+      };
+      recognition.onerror = event => {
+        state.recognizing = false;
+        state.recognition = null;
+        setState('error');
+        showToast(event.error === 'not-allowed' ? 'Mic permission allow karke phir koshish karein.' : `Speech recognition: ${event.error}`);
+      };
+      recognition.onend = () => {
+        state.recognizing = false;
+        state.recognition = null;
+        if (state.assistant === 'listening') setState('muted');
+      };
+      recognition.start();
+      return true;
+    } catch (error) {
+      state.recognizing = false;
+      state.recognition = null;
+      setState('error');
+      showToast(`Speech recognition start nahi ho saka: ${error.message || 'browser error'}`);
+      return false;
+    }
+  }
+
+  function showTranscript(text) {
+    const empty = $('.conversation-empty');
+    if (!empty) return;
+    empty.replaceChildren();
+    const copy = document.createElement('div');
+    const label = document.createElement('strong');
+    label.textContent = 'आपने कहा';
+    const transcript = document.createElement('p');
+    transcript.textContent = text;
+    copy.append(label, transcript);
+    empty.append(copy);
+    const subline = $('#assistantSubline');
+    if (subline) subline.textContent = 'आपकी आवाज़ browser ने text में बदली है। AI जवाब देने की सेवा अभी connect नहीं है।';
+  }
+
+  function refreshSpeechVoices() {
+    if (!('speechSynthesis' in window)) return;
+    const select = $('#voiceChoice', ui.dialogContent);
+    const status = $('#voiceStatus', ui.dialogContent);
+    if (!select) return;
+    const selected = select.value;
+    state.speechVoices = window.speechSynthesis.getVoices();
+    select.replaceChildren();
+    if (!state.speechVoices.length) {
+      select.add(new Option('Browser default (no listed voices)', ''));
+      if (status) status.textContent = 'इस browser में voice सूची उपलब्ध नहीं है। Default voice से नमूना आज़मा सकते हैं।';
+      return;
+    }
+    state.speechVoices.slice().sort((a, b) => Number(b.lang.toLowerCase().startsWith('hi')) - Number(a.lang.toLowerCase().startsWith('hi')))
+      .forEach(voice => select.add(new Option(`${voice.name} · ${voice.lang}`, voice.voiceURI)));
+    if (state.speechVoices.some(voice => voice.voiceURI === selected)) select.value = selected;
+    if (status) status.textContent = `${state.speechVoices.length} browser voice(s) उपलब्ध हैं। Hindi voices पहले दिखाई गई हैं।`;
+  }
+
+  function speakPreview() {
+    if (!('speechSynthesis' in window) || !window.SpeechSynthesisUtterance) {
+      showToast('Is browser mein speech output available nahi hai.');
+      return;
+    }
+    window.speechSynthesis.cancel();
+    const lang = selectedLanguage();
+    const sample = lang === 'hi-IN' ? 'नमस्ते, मैं पारू हूँ। आज मैं आपकी किस तरह मदद कर सकती हूँ?'
+      : lang === 'en-IN' ? 'Hello, I am Paruu. How can I help you today?'
+        : 'Namaste, main Paruu hoon. Aaj main aapki kis tarah madad kar sakti hoon?';
+    const utterance = new SpeechSynthesisUtterance(sample);
+    utterance.lang = lang;
+    utterance.rate = 0.92;
+    const voiceUri = $('#voiceChoice', ui.dialogContent)?.value;
+    utterance.voice = state.speechVoices.find(voice => voice.voiceURI === voiceUri)
+      || state.speechVoices.find(voice => voice.lang.toLowerCase().startsWith(lang.slice(0, 2))) || null;
+    utterance.onstart = () => setState('speaking');
+    utterance.onend = () => setState('idle');
+    utterance.onerror = event => { setState('idle'); showToast(`Voice preview unavailable: ${event.error}`); };
+    window.speechSynthesis.speak(utterance);
   }
 
   function releaseAudio() {
@@ -295,8 +415,8 @@
     },
     voice: {
       title: 'Voice settings',
-      lead: 'Voice selection and speech playback depend on the existing Android voice provider, which is not attached to this web project.',
-      body: `<div class="dialog-status-list"><div class="dialog-status-row"><span>Voice provider</span><strong class="not-connected">Not connected</strong></div><div class="dialog-status-row"><span>Speech recognition</span><strong class="not-connected">Unavailable</strong></div><div class="dialog-status-row"><span>Speech playback</span><strong class="not-connected">Unavailable</strong></div><div class="dialog-status-row"><span>Available voice IDs</span><strong>Not provided</strong></div></div><div class="dialog-note">No placeholder voice, speech sample, or unsupported voice controls are presented as real services.</div>`,
+      lead: 'Choose Hindi or English input and preview a voice supplied by this browser.',
+      body: `<div class="voice-controls"><div class="voice-capabilities"><p id="recognitionStatus" class="voice-help"></p><p id="speechStatus" class="voice-help"></p></div><label class="voice-field"><span>Language</span><select id="voiceLanguage"><option value="hi-IN">Hindi · भारत</option><option value="en-IN">English · India</option><option value="en-US">English · US</option></select></label><label class="voice-field"><span>Browser voice</span><select id="voiceChoice" aria-label="Browser speech voice"><option>Loading browser voices…</option></select></label><p id="voiceStatus" class="voice-help" aria-live="polite">Checking browser voice support…</p><div class="voice-actions"><button class="dialog-action" id="voiceListen" type="button">Start Hindi voice input</button><button class="dialog-action" id="voiceTest" type="button">Play voice sample</button></div><p id="transcriptPreview" class="voice-transcript" aria-live="polite">बोले गए शब्द यहाँ दिखेंगे।</p></div><div class="dialog-note">यह browser की built-in speech सुविधा है, Android provider नहीं। Speech recognition browser के अपने service/privacy नियमों पर निर्भर हो सकती है; text Grok को नहीं भेजा जाता।</div>`,
     },
     settings: {
       title: 'Settings & privacy',
@@ -310,6 +430,29 @@
     if (!panel) return;
     state.previousDialogFocus = trigger || document.activeElement;
     ui.dialogContent.innerHTML = `<h2 id="dialogTitle" class="dialog-title">${panel.title}</h2><p class="dialog-lead">${panel.lead}</p>${panel.body}`;
+    if (name === 'voice') {
+      const recognitionAvailable = Boolean(window.SpeechRecognition || window.webkitSpeechRecognition);
+      const synthAvailable = Boolean(window.speechSynthesis && window.SpeechSynthesisUtterance);
+      $('#recognitionStatus', ui.dialogContent).textContent = `Speech input: ${recognitionAvailable ? 'इस browser में उपलब्ध' : 'इस browser में उपलब्ध नहीं'}`;
+      $('#speechStatus', ui.dialogContent).textContent = `Speech output: ${synthAvailable ? 'इस browser में उपलब्ध' : 'इस browser में उपलब्ध नहीं'}`;
+      $('#voiceListen', ui.dialogContent).disabled = !recognitionAvailable;
+      $('#voiceTest', ui.dialogContent).disabled = !synthAvailable;
+      $('#voiceListen', ui.dialogContent).addEventListener('click', () => {
+        if (state.recognizing) {
+          state.recognition?.stop();
+          state.recognizing = false;
+          setState('muted');
+        } else {
+          startSpeechRecognition();
+        }
+      });
+      $('#voiceTest', ui.dialogContent).addEventListener('click', speakPreview);
+      $('#voiceLanguage', ui.dialogContent).addEventListener('change', event => {
+        const button = $('#voiceListen', ui.dialogContent);
+        button.textContent = `Start ${event.target.value === 'hi-IN' ? 'Hindi' : 'English'} voice input`;
+      });
+      refreshSpeechVoices();
+    }
     if (name === 'settings') {
       const motionToggle = $('#motionToggle', ui.dialogContent);
       motionToggle.checked = document.documentElement.classList.contains('no-motion');

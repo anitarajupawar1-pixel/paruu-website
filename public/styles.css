@@ -112,6 +112,14 @@ h1 em { font-weight: 400; font-style: normal; color: #96dcd5; }
 .listen-button { display: inline-flex; align-items: center; gap: 10px; justify-content: center; min-width: 140px; min-height: 43px; padding: 0 16px; border-radius: 7px; border: 1px solid rgba(115,217,208,.36); background: linear-gradient(135deg, rgba(43,112,109,.42), rgba(23,71,70,.44)); color: #c8f4ef; font-size: 11px; font-weight: 600; cursor: pointer; transition: background .2s ease, border-color .2s ease, transform .2s ease; }
 .listen-button:hover { border-color: rgba(153,243,236,.7); background: rgba(43,112,109,.6); transform: translateY(-1px); }.listen-button[aria-pressed="true"] { border-color: rgba(215,177,121,.48); background: rgba(115,81,41,.22); color: #ead6b4; }
 .listen-button:disabled, .nav-item:disabled { opacity: .58; cursor: wait; transform: none; }
+.voice-controls { display: grid; gap: 11px; }
+.voice-field { display: grid; gap: 6px; color: #93a6a2; font-size: 10px; }
+.voice-field select { width: 100%; min-height: 39px; padding: 0 10px; border: 1px solid var(--line-strong); border-radius: 6px; color: #d5e3df; background: #101f20; font: 10px var(--sans); }
+.voice-help { margin: 0; color: #80928f; font-size: 9px; line-height: 1.6; }
+.voice-actions { display: flex; flex-wrap: wrap; gap: 8px; }
+.voice-actions .dialog-action { margin-top: 0; }
+.voice-transcript { min-height: 35px; margin: 0; padding: 10px; border: 1px solid rgba(149,187,184,.09); border-radius: 6px; color: #9eb4b0; background: rgba(3,10,11,.35); font-size: 10px; line-height: 1.6; }
+.voice-actions .dialog-action:disabled { opacity: .45; cursor: not-allowed; }
 .mic-button-icon { width: 17px; height: 17px; display: inline-flex; }.mic-button-icon svg { width: 100%; fill: none; stroke: currentColor; stroke-width: 1.5; stroke-linecap: round; stroke-linejoin: round; }
 .privacy-note { min-height: 19px; display: flex; align-items: center; gap: 7px; margin: 8px 4px 17px; color: #677a78; font-size: 9px; }.privacy-lock { color: #86b7b1; font-size: 12px; }
 .waveform-card, .conversation-card, .side-card { border: 1px solid var(--line); border-radius: 9px; background: linear-gradient(145deg, rgba(13,29,30,.9), rgba(9,20,21,.94)); }
