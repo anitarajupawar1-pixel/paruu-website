@@ -3,6 +3,7 @@
 
   const APP_VERSION = '1.0.0';
   const RELEASES_API = 'https://api.github.com/repos/anitarajupawar1-pixel/paruu-website/releases/latest';
+  const AGENT_API_BASE = String(window.PARUU_CONFIG?.agentApiBase || '').replace(/\/$/, '');
 
   const $ = (selector, root = document) => root.querySelector(selector);
   const $$ = (selector, root = document) => Array.from(root.querySelectorAll(selector));
@@ -26,6 +27,7 @@
     musicEnabled: false,
     elevenLabs: { apiKey: '', voiceId: '' },
     update: { downloadUrl: '', releaseUrl: '' },
+    agentHistory: [],
   };
 
   const ui = {
@@ -349,18 +351,81 @@
   }
 
   function showTranscript(text) {
-    const empty = $('.conversation-empty');
-    if (!empty) return;
-    empty.replaceChildren();
-    const copy = document.createElement('div');
+    const cleanText = String(text || '').trim();
+    if (!cleanText) return;
+    appendConversationMessage('user', cleanText);
+    sendAgentMessage(cleanText);
+  }
+
+  function appendConversationMessage(role, text) {
+    const card = $('#conversationCard');
+    if (!card) return;
+    let thread = $('#conversationThread', card);
+    if (!thread) {
+      thread = document.createElement('div');
+      thread.id = 'conversationThread';
+      thread.className = 'conversation-thread';
+      $('.conversation-empty', card)?.replaceWith(thread);
+    }
+    const message = document.createElement('article');
+    message.className = `conversation-message is-${role}`;
     const label = document.createElement('strong');
-    label.textContent = 'आपने कहा';
-    const transcript = document.createElement('p');
-    transcript.textContent = text;
-    copy.append(label, transcript);
-    empty.append(copy);
+    label.textContent = role === 'user' ? 'आपने कहा' : 'PARUU';
+    const content = document.createElement('p');
+    content.textContent = text;
+    message.append(label, content);
+    thread.append(message);
+    card.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+  }
+
+  async function playAgentAudio(audioPayload) {
+    if (!audioPayload?.base64) return false;
+    const binary = Uint8Array.from(atob(audioPayload.base64), character => character.charCodeAt(0));
+    const audioUrl = URL.createObjectURL(new Blob([binary], { type: audioPayload.mimeType || 'audio/mpeg' }));
+    const audio = new Audio(audioUrl);
+    audio.onended = () => URL.revokeObjectURL(audioUrl);
+    audio.onerror = () => URL.revokeObjectURL(audioUrl);
+    await audio.play();
+    return true;
+  }
+
+  function speakAgentFallback(text) {
+    if (!('speechSynthesis' in window) || !window.SpeechSynthesisUtterance) return;
+    window.speechSynthesis.cancel();
+    const utterance = new SpeechSynthesisUtterance(text);
+    utterance.lang = 'hi-IN';
+    utterance.rate = 0.92;
+    utterance.onstart = () => setState('speaking');
+    utterance.onend = () => setState('idle');
+    utterance.onerror = () => setState('idle');
+    window.speechSynthesis.speak(utterance);
+  }
+
+  async function sendAgentMessage(text) {
     const subline = $('#assistantSubline');
-    if (subline) subline.textContent = 'आपकी आवाज़ browser ने text में बदली है। AI जवाब देने की सेवा अभी connect नहीं है।';
+    if (subline) subline.textContent = 'PARUU is thinking…';
+    setState('thinking');
+    try {
+      const response = await fetch(`${AGENT_API_BASE}/api/agent`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ text, history: state.agentHistory.slice(-10), speak: true }),
+      });
+      const payload = await response.json().catch(() => ({}));
+      if (!response.ok) throw new Error(payload.error || `Agent request failed (${response.status})`);
+      state.agentHistory.push({ role: 'user', content: text }, { role: 'assistant', content: payload.reply });
+      appendConversationMessage('assistant', payload.reply);
+      if (subline) subline.textContent = payload.reply;
+      const played = await playAgentAudio(payload.audio);
+      if (!played) speakAgentFallback(payload.reply);
+      else setState('idle');
+    } catch (error) {
+      setState('error');
+      if (subline) subline.textContent = error.message.includes('XAI_API_KEY')
+        ? 'Grok backend is not configured yet. Add XAI_API_KEY on the server.'
+        : 'PARUU could not reach the secure agent backend.';
+      showToast(error.message);
+    }
   }
 
   function refreshSpeechVoices() {
@@ -717,8 +782,8 @@
   const panels = {
     conversation: {
       title: 'Your conversation',
-      lead: 'Conversation history is empty. This dashboard does not send your words anywhere or create AI replies.',
-      body: `<div class="no-messages"><strong>No messages yet</strong>Connect an AI service in the Android application to enable conversations. No conversation is stored in this web preview.</div><div class="dialog-note">Grok is not configured here. API keys, backend routes, and Android project files are not part of this dashboard.</div>`,
+      lead: 'Ask PARUU by voice or type a message below. The browser calls the secure agent backend; your xAI key stays on the server.',
+      body: `<div class="no-messages"><strong>Start a conversation</strong><p>Use the microphone or type a message. PARUU will answer with Grok.</p></div><form class="agent-compose" id="agentCompose"><input id="agentInput" type="text" maxlength="4000" placeholder="PARUU, aaj ka plan batao…" autocomplete="off" /><button class="dialog-action" type="submit">Send</button></form><div class="dialog-note">The agent backend executes only the safe tools configured on the server. API keys are never sent from this browser.</div>`,
     },
     voice: {
       title: 'Voice settings',
@@ -772,6 +837,18 @@
         if (!state.stream && !state.recognizing) button.textContent = button.dataset.idleLabel;
       });
       refreshSpeechVoices();
+    }
+    if (name === 'conversation') {
+      const composer = $('#agentCompose', ui.dialogContent);
+      composer?.addEventListener('submit', event => {
+        event.preventDefault();
+        const input = $('#agentInput', ui.dialogContent);
+        const text = input?.value.trim();
+        if (!text) return;
+        input.value = '';
+        appendConversationMessage('user', text);
+        sendAgentMessage(text);
+      });
     }
     if (name === 'settings') {
       const motionToggle = $('#motionToggle', ui.dialogContent);
