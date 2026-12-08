@@ -34,6 +34,12 @@ jobs:
       - name: Create Android project
         run: npx cap add android
 
+      - name: Add microphone permission
+        run: |
+          MANIFEST=android/app/src/main/AndroidManifest.xml
+          grep -q RECORD_AUDIO "$MANIFEST" || sed -i 's#</manifest>#    <uses-permission android:name="android.permission.RECORD_AUDIO" />\n    <uses-permission android:name="android.permission.MODIFY_AUDIO_SETTINGS" />\n</manifest>#' "$MANIFEST"
+          grep -n "uses-permission" "$MANIFEST"
+
       - name: Sync dashboard
         run: npx cap sync android
 
