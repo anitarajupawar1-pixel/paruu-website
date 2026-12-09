@@ -2,7 +2,7 @@
   'use strict';
 
   const APP_VERSION = '1.0.0';
-  const RELEASES_API = 'https://api.github.com/repos/anitarajupawar1-pixel/paruu-website/releases/latest';
+  const RELEASES_API = 'https://api.github.com/repos/anitarajupawar1-pixel/pratiksha_suchit/releases/latest';
   const AGENT_API_BASE = String(window.PARUU_CONFIG?.agentApiBase || '').replace(/\/$/, '');
 
   const $ = (selector, root = document) => root.querySelector(selector);
