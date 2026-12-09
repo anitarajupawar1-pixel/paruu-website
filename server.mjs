@@ -7,10 +7,6 @@ import { fileURLToPath } from 'node:url';
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const PUBLIC_DIR = path.join(__dirname, 'public');
 const PORT = Number(process.env.PORT || 4173);
-const XAI_API_KEY = process.env.XAI_API_KEY || '';
-const XAI_MODEL = process.env.XAI_MODEL || 'grok-4.7';
-const ELEVENLABS_API_KEY = process.env.ELEVENLABS_API_KEY || '';
-const ELEVENLABS_VOICE_ID = process.env.ELEVENLABS_VOICE_ID || '';
 const MAX_TOOL_ROUNDS = 4;
 
 function loadDotEnv() {
@@ -31,33 +27,27 @@ function loadDotEnv() {
 loadDotEnv();
 
 const config = {
-  xaiKey: process.env.XAI_API_KEY || XAI_API_KEY,
-  xaiModel: process.env.XAI_MODEL || XAI_MODEL,
-  elevenLabsKey: process.env.ELEVENLABS_API_KEY || ELEVENLABS_API_KEY,
-  elevenLabsVoiceId: process.env.ELEVENLABS_VOICE_ID || ELEVENLABS_VOICE_ID,
+  geminiKey: process.env.GEMINI_API_KEY || process.env.GOOGLE_API_KEY || '',
+  geminiModel: process.env.GEMINI_MODEL || 'gemini-2.5-flash',
   allowedOrigin: process.env.PARUU_ALLOWED_ORIGIN || '',
 };
 
-const SYSTEM_PROMPT = `You are PARUU, a calm Hindi-first personal AI agent. Reply naturally in the user's language, usually concise Hindi or Hinglish. You can use safe server tools when they help. Never claim that an action happened unless a tool result confirms it. Do not ask for or reveal API keys, passwords, or private credentials. If a request requires an unavailable integration, explain what is missing and give the next safe step.`;
+const SYSTEM_PROMPT = `You are PARUU, a calm Hindi-first personal AI agent. Reply naturally in the user's language, usually concise Hindi or Hinglish. You can use safe server tools when they help. Never claim that an action happened unless a tool result confirms it. Do not ask for or reveal API keys, passwords, or private credentials. If a request requires an unavailable integration, explain what is missing and give the next safe step. This app is text-only: never produce or request audio output.`;
 
-const tools = [
-  {
-    type: 'function',
-    function: {
+const tools = [{
+  functionDeclarations: [
+    {
       name: 'get_current_time',
       description: 'Get the current time and date for the server timezone.',
-      parameters: { type: 'object', properties: {}, additionalProperties: false },
+      parameters: { type: 'OBJECT', properties: {}, additionalProperties: false },
     },
-  },
-  {
-    type: 'function',
-    function: {
+    {
       name: 'get_app_status',
       description: 'Return PARUU app runtime and configured provider status.',
-      parameters: { type: 'object', properties: {}, additionalProperties: false },
+      parameters: { type: 'OBJECT', properties: {}, additionalProperties: false },
     },
-  },
-];
+  ],
+}];
 
 function json(res, status, payload) {
   const body = JSON.stringify(payload);
@@ -79,7 +69,7 @@ function sanitizeHistory(history) {
   return history
     .filter(message => message && (message.role === 'user' || message.role === 'assistant') && typeof message.content === 'string')
     .slice(-12)
-    .map(message => ({ role: message.role, content: message.content.slice(0, 4000) }));
+    .map(message => ({ role: message.role === 'assistant' ? 'model' : 'user', parts: [{ text: message.content.slice(0, 4000) }] }));
 }
 
 async function executeTool(name) {
@@ -87,96 +77,70 @@ async function executeTool(name) {
     return { iso: new Date().toISOString(), timezone: Intl.DateTimeFormat().resolvedOptions().timeZone || 'UTC' };
   }
   if (name === 'get_app_status') {
-    return {
-      app: 'PARUU',
-      runtime: 'secure Node agent proxy',
-      grokConfigured: Boolean(config.xaiKey),
-      elevenLabsConfigured: Boolean(config.elevenLabsKey && config.elevenLabsVoiceId),
-      model: config.xaiModel,
-    };
+    return { app: 'PARUU', runtime: 'secure Node Gemini proxy', geminiConfigured: Boolean(config.geminiKey), model: config.geminiModel, textOnly: true };
   }
   return { error: `Unknown tool: ${name}` };
 }
 
-async function callGrok(messages) {
-  if (!config.xaiKey) {
-    const error = new Error('XAI_API_KEY is not configured on the server.');
+function extractText(candidate) {
+  return candidate?.content?.parts?.filter(part => typeof part.text === 'string').map(part => part.text).join('') || '';
+}
+
+async function callGemini(contents) {
+  if (!config.geminiKey) {
+    const error = new Error('GEMINI_API_KEY is not configured on the server.');
     error.status = 503;
     throw error;
   }
-  const response = await fetch('https://api.x.ai/v1/chat/completions', {
+  const endpoint = `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(config.geminiModel)}:generateContent?key=${encodeURIComponent(config.geminiKey)}`;
+  const response = await fetch(endpoint, {
     method: 'POST',
-    headers: {
-      Authorization: `Bearer ${config.xaiKey}`,
-      'Content-Type': 'application/json',
-    },
+    headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify({
-      model: config.xaiModel,
-      messages,
+      systemInstruction: { parts: [{ text: SYSTEM_PROMPT }] },
+      contents,
       tools,
-      tool_choice: 'auto',
-      stream: false,
+      toolConfig: { functionCallingConfig: { mode: 'AUTO' } },
+      generationConfig: { temperature: 0.7 },
     }),
   });
   const payload = await response.json().catch(() => ({}));
   if (!response.ok) {
-    const error = new Error(payload?.error?.message || `xAI request failed (${response.status})`);
+    const error = new Error(payload?.error?.message || `Gemini request failed (${response.status})`);
     error.status = response.status >= 500 ? 502 : 400;
     throw error;
   }
-  return payload?.choices?.[0]?.message || {};
+  return payload?.candidates?.[0] || {};
 }
 
 async function runAgent({ text, history }) {
-  let messages = [
-    { role: 'system', content: SYSTEM_PROMPT },
-    ...sanitizeHistory(history),
-    { role: 'user', content: text },
-  ];
+  const contents = [...sanitizeHistory(history), { role: 'user', parts: [{ text }] }];
   let toolRounds = 0;
   while (toolRounds < MAX_TOOL_ROUNDS) {
-    const assistant = await callGrok(messages);
-    if (!Array.isArray(assistant.tool_calls) || assistant.tool_calls.length === 0) {
-      return { reply: assistant.content || 'Mujhe abhi jawab generate nahi ho paaya.', messages, toolRounds };
+    const candidate = await callGemini(contents);
+    const functionCalls = candidate.content?.parts?.filter(part => part.functionCall).map(part => part.functionCall) || [];
+    if (!functionCalls.length) {
+      return { reply: extractText(candidate) || 'Mujhe abhi jawab generate nahi ho paaya.', toolRounds };
     }
-    messages.push({
-      role: 'assistant',
-      content: assistant.content || null,
-      tool_calls: assistant.tool_calls,
-    });
-    for (const call of assistant.tool_calls) {
+    contents.push(candidate.content);
+    const responses = [];
+    for (const call of functionCalls) {
       let result;
-      try {
-        result = await executeTool(call.function?.name, JSON.parse(call.function?.arguments || '{}'));
-      } catch (error) {
-        result = { error: error.message };
-      }
-      messages.push({ role: 'tool', tool_call_id: call.id, content: JSON.stringify(result) });
+      try { result = await executeTool(call.name, call.args || {}); } catch (error) { result = { error: error.message }; }
+      responses.push({ functionResponse: { name: call.name, response: result } });
     }
+    contents.push({ role: 'user', parts: responses });
     toolRounds += 1;
   }
-  return { reply: 'Main tools ke result process kar rahi hoon, lekin is request ki limit poori ho gayi.', messages, toolRounds };
+  return { reply: 'Main tools ke result process kar rahi hoon, lekin is request ki limit poori ho gayi.', toolRounds };
 }
 
-async function createElevenLabsAudio(text) {
-  if (!config.elevenLabsKey || !config.elevenLabsVoiceId) return null;
-  const response = await fetch(`https://api.elevenlabs.io/v1/text-to-speech/${encodeURIComponent(config.elevenLabsVoiceId)}?output_format=mp3_44100_128`, {
-    method: 'POST',
-    headers: { 'xi-api-key': config.elevenLabsKey, 'Content-Type': 'application/json' },
-    body: JSON.stringify({ text: text.slice(0, 1800), model_id: 'eleven_multilingual_v2' }),
-  });
-  if (!response.ok) return null;
-  const buffer = Buffer.from(await response.arrayBuffer());
-  return { mimeType: 'audio/mpeg', base64: buffer.toString('base64') };
-}
-
-async function handleAgent(req, res, body) {
+async function handleAgent(res, body) {
   const text = typeof body?.text === 'string' ? body.text.trim() : '';
   if (!text || text.length > 4000) return json(res, 400, { error: 'text is required and must be under 4000 characters.' });
   try {
     const result = await runAgent({ text, history: body.history });
-    const audio = body.speak === true ? await createElevenLabsAudio(result.reply) : null;
-    return json(res, 200, { reply: result.reply, audio, toolRounds: result.toolRounds, model: config.xaiModel });
+    return json(res, 200, { reply: result.reply, toolRounds: result.toolRounds, model: config.geminiModel, audio: null, textOnly: true });
   } catch (error) {
     return json(res, error.status || 500, { error: error.message || 'Agent request failed.' });
   }
@@ -196,9 +160,7 @@ async function serveStatic(req, res) {
     const file = await readFile(filePath);
     res.writeHead(200, { 'Content-Type': contentType(filePath), 'Cache-Control': 'no-cache' });
     res.end(file);
-  } catch (_) {
-    json(res, 404, { error: 'Not found' });
-  }
+  } catch (_) { json(res, 404, { error: 'Not found' }); }
 }
 
 const server = http.createServer(async (req, res) => {
@@ -206,41 +168,25 @@ const server = http.createServer(async (req, res) => {
     const url = new URL(req.url, `http://${req.headers.host || 'localhost'}`);
     if (req.method === 'OPTIONS') {
       if (config.allowedOrigin) {
-        res.writeHead(204, {
-          'Access-Control-Allow-Origin': config.allowedOrigin,
-          'Access-Control-Allow-Methods': 'GET,POST,OPTIONS',
-          'Access-Control-Allow-Headers': 'Content-Type',
-          Vary: 'Origin',
-        });
+        res.writeHead(204, { 'Access-Control-Allow-Origin': config.allowedOrigin, 'Access-Control-Allow-Methods': 'GET,POST,OPTIONS', 'Access-Control-Allow-Headers': 'Content-Type', Vary: 'Origin' });
         return res.end();
       }
-      res.writeHead(204);
-      return res.end();
+      res.writeHead(204); return res.end();
     }
-    if (config.allowedOrigin && req.headers.origin && req.headers.origin !== config.allowedOrigin) {
-      return json(res, 403, { error: 'Origin not allowed.' });
-    }
-    if (req.method === 'GET' && url.pathname === '/api/health') {
-      return json(res, 200, { ok: true, grokConfigured: Boolean(config.xaiKey), elevenLabsConfigured: Boolean(config.elevenLabsKey && config.elevenLabsVoiceId), model: config.xaiModel });
-    }
+    if (config.allowedOrigin && req.headers.origin && req.headers.origin !== config.allowedOrigin) return json(res, 403, { error: 'Origin not allowed.' });
+    if (req.method === 'GET' && url.pathname === '/api/health') return json(res, 200, { ok: true, geminiConfigured: Boolean(config.geminiKey), model: config.geminiModel, textOnly: true });
     if (req.method === 'POST' && url.pathname === '/api/agent') {
       let raw = '';
-      for await (const chunk of req) {
-        raw += chunk;
-        if (raw.length > 100_000) return json(res, 413, { error: 'Request too large.' });
-      }
-      let body;
-      try { body = JSON.parse(raw || '{}'); } catch (_) { return json(res, 400, { error: 'Invalid JSON.' }); }
-      return handleAgent(req, res, body);
+      for await (const chunk of req) { raw += chunk; if (raw.length > 100_000) return json(res, 413, { error: 'Request too large.' }); }
+      let body; try { body = JSON.parse(raw || '{}'); } catch (_) { return json(res, 400, { error: 'Invalid JSON.' }); }
+      return handleAgent(res, body);
     }
     if (req.method === 'GET') return serveStatic(req, res);
     return json(res, 405, { error: 'Method not allowed.' });
-  } catch (error) {
-    return json(res, 500, { error: error.message || 'Server error.' });
-  }
+  } catch (error) { return json(res, 500, { error: error.message || 'Server error.' }); }
 });
 
 server.listen(PORT, () => {
   console.log(`PARUU server listening on http://localhost:${PORT}`);
-  console.log(`Grok: ${config.xaiKey ? 'configured' : 'not configured'} · ElevenLabs: ${config.elevenLabsKey && config.elevenLabsVoiceId ? 'configured' : 'not configured'}`);
+  console.log(`Gemini: ${config.geminiKey ? 'configured' : 'not configured'} · Output: text only`);
 });

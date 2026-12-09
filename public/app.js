@@ -71,12 +71,12 @@
   });
 
   const stateCopy = {
-    idle: { label: 'IDLE', mode: 'STANDBY', title: 'Ready when you are.', sub: 'Grok and the Android voice service aren’t connected to this dashboard.' },
-    listening: { label: 'LISTENING', mode: 'INPUT ACTIVE', title: 'Microphone is active.', sub: 'Browser speech recognition is active. Audio handling follows the browser speech service privacy rules; recognized text is not sent to Grok.' },
+    idle: { label: 'IDLE', mode: 'TEXT READY', title: 'Ready when you are.', sub: 'Gemini is ready. PARUU will answer in text only.' },
+    listening: { label: 'LISTENING', mode: 'INPUT ACTIVE', title: 'Microphone is active.', sub: 'Browser speech recognition is active. Audio handling follows the browser speech service privacy rules; recognized text is sent to the secure Gemini backend.' },
     muted: { label: 'MUTED', mode: 'INPUT PAUSED', title: 'Microphone is off.', sub: 'No audio is being captured. You can enable the browser mic when you choose.' },
     error: { label: 'ERROR', mode: 'CHECK INPUT', title: 'Microphone unavailable.', sub: 'Check browser permission or device availability, then try again.' },
     thinking: { label: 'THINKING', mode: 'AI PROCESSING', title: 'Working through it.', sub: 'This state appears when an AI service reports that it is processing.' },
-    speaking: { label: 'SPEAKING', mode: 'VOICE OUTPUT', title: 'Speaking to you.', sub: 'Playing a sample with the browser speech engine.' },
+    speaking: { label: 'TEXT', mode: 'TEXT OUTPUT', title: 'Text response ready.', sub: 'PARUU does not use phone or text-to-speech audio.' },
   };
 
   function setState(next) {
@@ -115,7 +115,7 @@
       voiceListen.setAttribute('aria-pressed', String(micActive));
     }
     const copyLine = state.recognizing
-      ? 'Browser speech recognition is active. Audio handling follows the browser speech service privacy rules; recognized text is not sent to Grok.'
+      ? 'Browser speech recognition is active. Audio handling follows the browser speech service privacy rules; recognized text is sent to the secure Gemini backend.'
       : next === 'listening'
       ? 'Microphone on · input is measured locally and is not recorded or sent.'
       : next === 'error'
@@ -409,20 +409,18 @@
       const response = await fetch(`${AGENT_API_BASE}/api/agent`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ text, history: state.agentHistory.slice(-10), speak: true }),
+        body: JSON.stringify({ text, history: state.agentHistory.slice(-10) }),
       });
       const payload = await response.json().catch(() => ({}));
       if (!response.ok) throw new Error(payload.error || `Agent request failed (${response.status})`);
       state.agentHistory.push({ role: 'user', content: text }, { role: 'assistant', content: payload.reply });
       appendConversationMessage('assistant', payload.reply);
       if (subline) subline.textContent = payload.reply;
-      const played = await playAgentAudio(payload.audio);
-      if (!played) speakAgentFallback(payload.reply);
-      else setState('idle');
+      setState('idle');
     } catch (error) {
       setState('error');
-      if (subline) subline.textContent = error.message.includes('XAI_API_KEY')
-        ? 'Grok backend is not configured yet. Add XAI_API_KEY on the server.'
+      if (subline) subline.textContent = error.message.includes('GEMINI_API_KEY')
+        ? 'Gemini backend is not configured yet. Add GEMINI_API_KEY on the server.'
         : 'PARUU could not reach the secure agent backend.';
       showToast(error.message);
     }
@@ -782,18 +780,17 @@
   const panels = {
     conversation: {
       title: 'Your conversation',
-      lead: 'Ask PARUU by voice or type a message below. The browser calls the secure agent backend; your xAI key stays on the server.',
-      body: `<div class="no-messages"><strong>Start a conversation</strong><p>Use the microphone or type a message. PARUU will answer with Grok.</p></div><form class="agent-compose" id="agentCompose"><input id="agentInput" type="text" maxlength="4000" placeholder="PARUU, aaj ka plan batao…" autocomplete="off" /><button class="dialog-action" type="submit">Send</button></form><div class="dialog-note">The agent backend executes only the safe tools configured on the server. API keys are never sent from this browser.</div>`,
+      lead: 'Ask PARUU by voice or type a message below. The browser calls the secure agent backend; your Gemini key stays on the server.',
+      body: `<div class="no-messages"><strong>Start a conversation</strong><p>Use the microphone or type a message. PARUU will answer with Gemini in text only.</p></div><form class="agent-compose" id="agentCompose"><input id="agentInput" type="text" maxlength="4000" placeholder="PARUU, aaj ka plan batao…" autocomplete="off" /><button class="dialog-action" type="submit">Send</button></form><div class="dialog-note">The agent backend executes only the safe tools configured on the server. API keys are never sent from this browser.</div>`,
     },
     voice: {
       title: 'Voice settings',
       lead: 'Choose Hindi or English input and preview a voice supplied by this browser.',
       body: `<div class="voice-controls">
-        <div class="voice-capabilities"><p id="recognitionStatus" class="voice-help"></p><p id="speechStatus" class="voice-help"></p></div>
+        <div class="voice-capabilities"><p id="recognitionStatus" class="voice-help"></p><p class="voice-help">Voice input only. PARUU ka jawab screen par text mein aayega.</p></div>
         <label class="voice-field"><span>Language</span><select id="voiceLanguage"><option value="hi-IN">Hindi · भारत</option><option value="en-IN">English · India</option><option value="en-US">English · US</option></select></label>
-        <label class="voice-field"><span>Browser voice</span><select id="voiceChoice" aria-label="Browser speech voice"><option>Loading browser voices…</option></select></label>
         <p id="voiceStatus" class="voice-help" aria-live="polite">Checking browser voice support…</p>
-        <div class="voice-actions"><button class="dialog-action" id="voiceListen" type="button">Start Hindi voice input</button><button class="dialog-action" id="voiceTest" type="button">Play voice sample</button></div>
+        <div class="voice-actions"><button class="dialog-action" id="voiceListen" type="button">Start Hindi voice input</button></div>
         <p id="transcriptPreview" class="voice-transcript" aria-live="polite">बोले गए शब्द यहाँ दिखेंगे।</p>
         <section class="voice-reference" aria-label="Original reference recording">
           <div class="voice-reference-heading"><strong>Original reference recording</strong><span>VOICE + MUSIC</span></div>
@@ -803,12 +800,12 @@
             आपका browser audio playback support नहीं करता।
           </audio>
         </section>
-      </div><div class="dialog-note">यह browser की built-in speech सुविधा है, Android provider नहीं। Reference player मूल recording चलाता है; यह voice cloning या लगातार background music नहीं है। Speech recognition browser के अपने service/privacy नियमों पर निर्भर हो सकती है; text Grok को नहीं भेजा जाता।</div>`,
+      </div><div class="dialog-note">यह browser की built-in speech सुविधा है, Android provider नहीं। Reference player मूल recording चलाता है; यह voice cloning या लगातार background music नहीं है। Speech recognition browser के अपने service/privacy नियमों पर निर्भर हो सकती है; recognized text secure Gemini backend को भेजा जाता है।</div>`,
     },
     settings: {
       title: 'Settings & privacy',
       lead: 'This page uses browser-local session state. Microphone audio is analyzed in memory only while the mic is on.',
-      body: `<div class="dialog-status-list"><div class="dialog-status-row"><span>AI service</span><strong class="not-connected">Not configured</strong></div><div class="dialog-status-row"><span>Android app bridge</span><strong class="not-connected">Not attached</strong></div><div class="dialog-status-row"><span>Browser network</span><strong id="dialogNetwork">—</strong></div><div class="dialog-status-row"><span>Microphone permission</span><strong id="dialogMic">—</strong></div></div><section class="provider-setup" aria-labelledby="elevenLabsHeading"><div class="provider-setup-heading"><div><span class="section-overline">VOICE PROVIDER</span><h3 id="elevenLabsHeading">ElevenLabs · Palak M</h3></div><span class="provider-badge">OPTIONAL</span></div><label class="voice-field"><span>API key</span><input id="elevenLabsApiKey" type="password" autocomplete="off" placeholder="xi-api-key…" /></label><label class="voice-field"><span>Voice ID</span><input id="elevenLabsVoiceId" type="text" autocomplete="off" placeholder="Paste Palak M Voice ID" /></label><p id="elevenLabsStatus" class="voice-help" aria-live="polite"></p><div class="voice-actions"><button class="dialog-action" id="saveElevenLabs" type="button">Save connection</button><button class="dialog-action" id="testElevenLabs" type="button">Test Palak M</button><button class="dialog-action" id="clearElevenLabs" type="button">Clear</button></div><p class="provider-security-note">Key is kept only in this browser tab’s session storage and is sent directly to ElevenLabs for preview. For a public production app, use a server-side proxy instead of exposing an API key in the browser.</p></section><section class="provider-setup update-setup" aria-labelledby="updateHeading"><div class="provider-setup-heading"><div><span class="section-overline">APP MAINTENANCE</span><h3 id="updateHeading">PARUU updates</h3></div><span class="provider-badge">v${APP_VERSION}</span></div><p id="updateStatus" class="voice-help">Check GitHub Releases for a newer APK.</p><div class="voice-actions"><button class="dialog-action" id="checkForUpdates" type="button">Check for updates</button><button class="dialog-action" id="downloadUpdate" type="button" disabled>Download update</button></div><p class="provider-security-note">An update can install over the old app only when the APK keeps the same app ID and signing key and has a higher Android versionCode. Uninstalling is not required in that case.</p></section><label class="settings-toggle-row"><span><strong>Reduce motion</strong><small>Pause the orb and ambient interface animations.</small></span><input class="toggle" id="motionToggle" type="checkbox" aria-label="Reduce motion" /></label><div class="dialog-note">Browser microphone audio is not stored. Closing this tab clears the ElevenLabs key and Voice ID.</div>`,
+      body: `<div class="dialog-status-list"><div class="dialog-status-row"><span>AI service</span><strong class="not-connected">Not configured</strong></div><div class="dialog-status-row"><span>Android app bridge</span><strong class="not-connected">Not attached</strong></div><div class="dialog-status-row"><span>Browser network</span><strong id="dialogNetwork">—</strong></div><div class="dialog-status-row"><span>Microphone permission</span><strong id="dialogMic">—</strong></div></div><section class="provider-setup" aria-labelledby="textModeHeading"><div class="provider-setup-heading"><div><span class="section-overline">OUTPUT MODE</span><h3 id="textModeHeading">Text-only PARUU</h3></div><span class="provider-badge">ACTIVE</span></div><p class="voice-help">Phone voice, browser voice aur ElevenLabs text-to-speech disabled hain. PARUU ke answers screen par text mein aayenge.</p></section><section class="provider-setup update-setup" aria-labelledby="updateHeading"><div class="provider-setup-heading"><div><span class="section-overline">APP MAINTENANCE</span><h3 id="updateHeading">PARUU updates</h3></div><span class="provider-badge">v${APP_VERSION}</span></div><p id="updateStatus" class="voice-help">Check GitHub Releases for a newer APK.</p><div class="voice-actions"><button class="dialog-action" id="checkForUpdates" type="button">Check for updates</button><button class="dialog-action" id="downloadUpdate" type="button" disabled>Download update</button></div><p class="provider-security-note">An update can install over the old app only when the APK keeps the same app ID and signing key and has a higher Android versionCode. Uninstalling is not required in that case.</p></section><label class="settings-toggle-row"><span><strong>Reduce motion</strong><small>Pause the orb and ambient interface animations.</small></span><input class="toggle" id="motionToggle" type="checkbox" aria-label="Reduce motion" /></label><div class="dialog-note">Browser microphone audio is not stored. PARUU output is text-only; no phone voice or text-to-speech is used.</div>`,
     },
   };
 
@@ -820,17 +817,12 @@
     if (name === 'voice') {
       const recognitionAvailable = Boolean(window.SpeechRecognition || window.webkitSpeechRecognition);
       const microphoneAvailable = Boolean(navigator.mediaDevices?.getUserMedia);
-      const synthAvailable = Boolean(window.speechSynthesis && window.SpeechSynthesisUtterance);
       $('#recognitionStatus', ui.dialogContent).textContent = `Microphone: ${microphoneAvailable ? 'इस browser में उपलब्ध; tap पर permission माँगी जाएगी' : recognitionAvailable ? 'speech service से जुड़ा' : 'इस browser में उपलब्ध नहीं'}`;
-      $('#speechStatus', ui.dialogContent).textContent = `Speech output: ${synthAvailable ? 'इस browser में उपलब्ध' : 'इस browser में उपलब्ध नहीं'}`;
       const voiceListen = $('#voiceListen', ui.dialogContent);
       voiceListen.dataset.idleLabel = `Start ${selectedLanguage() === 'hi-IN' ? 'Hindi' : 'English'} voice input`;
       voiceListen.textContent = state.stream || state.recognizing ? 'Stop microphone' : voiceListen.dataset.idleLabel;
       voiceListen.disabled = !microphoneAvailable && !recognitionAvailable;
-      $('#voiceTest', ui.dialogContent).disabled = !synthAvailable && !(state.elevenLabs.apiKey && state.elevenLabs.voiceId);
-      $('#voiceTest', ui.dialogContent).textContent = state.elevenLabs.apiKey && state.elevenLabs.voiceId ? 'Play ElevenLabs sample' : 'Play voice sample';
       voiceListen.addEventListener('click', startMicrophone);
-      $('#voiceTest', ui.dialogContent).addEventListener('click', speakPreview);
       $('#voiceLanguage', ui.dialogContent).addEventListener('change', event => {
         const button = $('#voiceListen', ui.dialogContent);
         button.dataset.idleLabel = `Start ${event.target.value === 'hi-IN' ? 'Hindi' : 'English'} voice input`;
@@ -860,19 +852,6 @@
       $('#dialogMic', ui.dialogContent).textContent = state.stream ? 'Active · local'
         : state.micPermission === 'denied' ? 'Blocked'
           : state.micPermission === 'granted' ? 'Allowed · off' : 'Off';
-      updateElevenLabsForm();
-      $('#saveElevenLabs', ui.dialogContent).addEventListener('click', saveElevenLabsSettings);
-      $('#clearElevenLabs', ui.dialogContent).addEventListener('click', clearElevenLabsSettings);
-      $('#testElevenLabs', ui.dialogContent).addEventListener('click', () => {
-        const apiKey = $('#elevenLabsApiKey', ui.dialogContent)?.value.trim() || state.elevenLabs.apiKey;
-        const voiceId = $('#elevenLabsVoiceId', ui.dialogContent)?.value.trim() || state.elevenLabs.voiceId;
-        if (!apiKey || !voiceId) {
-          setElevenLabsStatus('Enter API key and Voice ID first.', 'warn');
-          return;
-        }
-        state.elevenLabs = { apiKey, voiceId };
-        speakWithElevenLabs('नमस्ते, मैं पारू हूँ। यह Palak M voice का test है।');
-      });
       $('#checkForUpdates', ui.dialogContent).addEventListener('click', checkForUpdates);
       $('#downloadUpdate', ui.dialogContent).addEventListener('click', downloadUpdate);
     }
