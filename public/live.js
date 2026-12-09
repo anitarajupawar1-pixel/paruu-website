@@ -1,6 +1,14 @@
 (() => {
   'use strict';
-  const SYSTEM = "You are PARUU, a calm, warm Hindi-first personal AI assistant. Talk like a natural phone call, in the user's language (Hindi or Hinglish). Keep answers short and conversational. Never claim an action happened unless it really did.";
+  const VOICE = 'Kore';
+  const STYLE = 'short';
+  const STYLES = {
+    dost: "Talk like a close, friendly girl friend on a phone call: warm, casual Hinglish, light humour, short sentences, simple everyday words.",
+    professional: "Speak in clear, polite, well-structured Hindi like a professional assistant. Be precise and respectful.",
+    short: "Give very short, direct answers in one or two sentences. No filler and no long explanations unless asked.",
+    shant: "Speak in a calm, soft, caring tone in gentle Hindi. Be patient, reassuring and kind."
+  };
+  const SYSTEM = "You are PARUU, a Hindi-first personal AI assistant. You are female, so refer to yourself with feminine Hindi forms (main kar rahi hoon). Talk like a natural phone call in the user's language (Hindi or Hinglish). " + STYLES[STYLE] + " Never claim an action happened unless it really did.";
   const base = () => String(window.PARUU_CONFIG?.agentApiBase || '').replace(/\/$/, '');
   const WS = 'wss://generativelanguage.googleapis.com/ws/google.ai.generativelanguage.v1beta.GenerativeService.BidiGenerateContentConstrained?access_token=';
   let ws, micCtx, outCtx, stream, proc, srcNode, nextTime = 0, playing = [], active = false, ready = false, you = '', bot = '', last = '';
@@ -75,7 +83,8 @@
     const sock = ws = new WebSocket(WS + encodeURIComponent(tk.token));
     sock.onopen = () => {
       const setup = { model: 'models/' + tk.model, systemInstruction: { parts: [{ text: SYSTEM }] }, inputAudioTranscription: {}, outputAudioTranscription: {} };
-      if (legacy) setup.generationConfig = { responseModalities: ['AUDIO'] }; else setup.responseModalities = ['AUDIO'];
+      const speech = { voiceConfig: { prebuiltVoiceConfig: { voiceName: VOICE } } };
+      if (legacy) setup.generationConfig = { responseModalities: ['AUDIO'], speechConfig: speech }; else { setup.responseModalities = ['AUDIO']; setup.speechConfig = speech; }
       sock.send(JSON.stringify({ setup }));
     };
     sock.onmessage = async e => {
