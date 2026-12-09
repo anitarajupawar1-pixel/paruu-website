@@ -28,6 +28,7 @@
     elevenLabs: { apiKey: '', voiceId: '' },
     update: { downloadUrl: '', releaseUrl: '' },
     agentHistory: [],
+    voiceEnabled: localStorage.getItem('paruu.voiceEnabled') !== 'false',
   };
 
   const ui = {
@@ -409,13 +410,16 @@
       const response = await fetch(`${AGENT_API_BASE}/api/agent`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ text, history: state.agentHistory.slice(-10) }),
+        body: JSON.stringify({ text, history: state.agentHistory.slice(-10), speak: state.voiceEnabled }),
       });
       const payload = await response.json().catch(() => ({}));
       if (!response.ok) throw new Error(payload.error || `Agent request failed (${response.status})`);
       state.agentHistory.push({ role: 'user', content: text }, { role: 'assistant', content: payload.reply });
       appendConversationMessage('assistant', payload.reply);
       if (subline) subline.textContent = payload.reply;
+      if (payload.audio && state.voiceEnabled) {
+        try { await playAgentAudio(payload.audio); } catch (_) { showToast('Voice reply play nahi ho paayi; text response available hai.'); }
+      }
       setState('idle');
     } catch (error) {
       setState('error');
@@ -805,7 +809,7 @@
     settings: {
       title: 'Settings & privacy',
       lead: 'This page uses browser-local session state. Microphone audio is analyzed in memory only while the mic is on.',
-      body: `<div class="dialog-status-list"><div class="dialog-status-row"><span>AI service</span><strong class="not-connected">Not configured</strong></div><div class="dialog-status-row"><span>Android app bridge</span><strong class="not-connected">Not attached</strong></div><div class="dialog-status-row"><span>Browser network</span><strong id="dialogNetwork">—</strong></div><div class="dialog-status-row"><span>Microphone permission</span><strong id="dialogMic">—</strong></div></div><section class="provider-setup" aria-labelledby="textModeHeading"><div class="provider-setup-heading"><div><span class="section-overline">OUTPUT MODE</span><h3 id="textModeHeading">Text-only PARUU</h3></div><span class="provider-badge">ACTIVE</span></div><p class="voice-help">Phone voice, browser voice aur ElevenLabs text-to-speech disabled hain. PARUU ke answers screen par text mein aayenge.</p></section><section class="provider-setup update-setup" aria-labelledby="updateHeading"><div class="provider-setup-heading"><div><span class="section-overline">APP MAINTENANCE</span><h3 id="updateHeading">PARUU updates</h3></div><span class="provider-badge">v${APP_VERSION}</span></div><p id="updateStatus" class="voice-help">Check GitHub Releases for a newer APK.</p><div class="voice-actions"><button class="dialog-action" id="checkForUpdates" type="button">Check for updates</button><button class="dialog-action" id="downloadUpdate" type="button" disabled>Download update</button></div><p class="provider-security-note">An update can install over the old app only when the APK keeps the same app ID and signing key and has a higher Android versionCode. Uninstalling is not required in that case.</p></section><label class="settings-toggle-row"><span><strong>Reduce motion</strong><small>Pause the orb and ambient interface animations.</small></span><input class="toggle" id="motionToggle" type="checkbox" aria-label="Reduce motion" /></label><div class="dialog-note">Browser microphone audio is not stored. PARUU output is text-only; no phone voice or text-to-speech is used.</div>`,
+      body: `<div class="dialog-status-list"><div class="dialog-status-row"><span>AI service</span><strong class="not-connected">Not configured</strong></div><div class="dialog-status-row"><span>Android app bridge</span><strong class="not-connected">Not attached</strong></div><div class="dialog-status-row"><span>Browser network</span><strong id="dialogNetwork">—</strong></div><div class="dialog-status-row"><span>Microphone permission</span><strong id="dialogMic">—</strong></div></div><section class="provider-setup" aria-labelledby="textModeHeading"><div class="provider-setup-heading"><div><span class="section-overline">OUTPUT MODE</span><h3 id="textModeHeading">PARUU voice output</h3></div><span class="provider-badge">ACTIVE</span></div><p class="voice-help">ElevenLabs voice server se securely connect hogi. API key aur Voice ID browser mein nahi aayenge.</p><label class="settings-toggle-row"><span><strong>ElevenLabs voice replies</strong><small>Gemini ke text answer ko PARUU ki custom voice mein sunayein.</small></span><input class="toggle" id="voiceReplyToggle" type="checkbox" aria-label="Enable ElevenLabs voice replies" /></label></section><section class="provider-setup update-setup" aria-labelledby="updateHeading"><div class="provider-setup-heading"><div><span class="section-overline">APP MAINTENANCE</span><h3 id="updateHeading">PARUU updates</h3></div><span class="provider-badge">v${APP_VERSION}</span></div><p id="updateStatus" class="voice-help">Check GitHub Releases for a newer APK.</p><div class="voice-actions"><button class="dialog-action" id="checkForUpdates" type="button">Check for updates</button><button class="dialog-action" id="downloadUpdate" type="button" disabled>Download update</button></div><p class="provider-security-note">An update can install over the old app only when the APK keeps the same app ID and signing key and has a higher Android versionCode. Uninstalling is not required in that case.</p></section><label class="settings-toggle-row"><span><strong>Reduce motion</strong><small>Pause the orb and ambient interface animations.</small></span><input class="toggle" id="motionToggle" type="checkbox" aria-label="Reduce motion" /></label><div class="dialog-note">Browser microphone audio is not stored. PARUU text response ke saath optional ElevenLabs voice output use karta hai; Settings se voice off kar sakte hain.</div>`,
     },
   };
 
@@ -843,6 +847,15 @@
       });
     }
     if (name === 'settings') {
+      const voiceReplyToggle = $('#voiceReplyToggle', ui.dialogContent);
+      if (voiceReplyToggle) {
+        voiceReplyToggle.checked = state.voiceEnabled;
+        voiceReplyToggle.addEventListener('change', () => {
+          state.voiceEnabled = voiceReplyToggle.checked;
+          localStorage.setItem('paruu.voiceEnabled', String(state.voiceEnabled));
+          showToast(state.voiceEnabled ? 'ElevenLabs voice replies on.' : 'Voice replies off; text mode active.');
+        });
+      }
       const motionToggle = $('#motionToggle', ui.dialogContent);
       motionToggle.checked = document.documentElement.classList.contains('no-motion');
       motionToggle.addEventListener('change', () => {

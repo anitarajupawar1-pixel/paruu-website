@@ -29,10 +29,13 @@ loadDotEnv();
 const config = {
   geminiKey: process.env.GEMINI_API_KEY || process.env.GOOGLE_API_KEY || '',
   geminiModel: process.env.GEMINI_MODEL || 'gemini-2.5-flash',
+  elevenLabsKey: process.env.ELEVENLABS_API_KEY || '',
+  elevenLabsVoiceId: process.env.ELEVENLABS_VOICE_ID || '',
+  elevenLabsModel: process.env.ELEVENLABS_MODEL || 'eleven_multilingual_v2',
   allowedOrigin: process.env.PARUU_ALLOWED_ORIGIN || '',
 };
 
-const SYSTEM_PROMPT = `You are PARUU, a calm Hindi-first personal AI agent. Reply naturally in the user's language, usually concise Hindi or Hinglish. You can use safe server tools when they help. Never claim that an action happened unless a tool result confirms it. Do not ask for or reveal API keys, passwords, or private credentials. If a request requires an unavailable integration, explain what is missing and give the next safe step. This app is text-only: never produce or request audio output.`;
+const SYSTEM_PROMPT = `You are PARUU, a calm Hindi-first personal AI agent. Reply naturally in the user's language, usually concise Hindi or Hinglish. You can use safe server tools when they help. Never claim that an action happened unless a tool result confirms it. Do not ask for or reveal API keys, passwords, or private credentials. If a request requires an unavailable integration, explain what is missing and give the next safe step. The app may optionally speak replies through the configured ElevenLabs voice, but never claim audio played unless the server returns audio.`;
 
 const tools = [{
   functionDeclarations: [
@@ -77,7 +80,7 @@ async function executeTool(name) {
     return { iso: new Date().toISOString(), timezone: Intl.DateTimeFormat().resolvedOptions().timeZone || 'UTC' };
   }
   if (name === 'get_app_status') {
-    return { app: 'PARUU', runtime: 'secure Node Gemini proxy', geminiConfigured: Boolean(config.geminiKey), model: config.geminiModel, textOnly: true };
+    return { app: 'PARUU', runtime: 'secure Node Gemini + ElevenLabs proxy', geminiConfigured: Boolean(config.geminiKey), elevenLabsConfigured: Boolean(config.elevenLabsKey && config.elevenLabsVoiceId), model: config.geminiModel };
   }
   return { error: `Unknown tool: ${name}` };
 }
@@ -135,12 +138,27 @@ async function runAgent({ text, history }) {
   return { reply: 'Main tools ke result process kar rahi hoon, lekin is request ki limit poori ho gayi.', toolRounds };
 }
 
+async function createElevenLabsAudio(text) {
+  if (!config.elevenLabsKey || !config.elevenLabsVoiceId) return null;
+  try {
+    const response = await fetch(`https://api.elevenlabs.io/v1/text-to-speech/${encodeURIComponent(config.elevenLabsVoiceId)}?output_format=mp3_44100_128`, {
+      method: 'POST',
+      headers: { 'xi-api-key': config.elevenLabsKey, 'Content-Type': 'application/json' },
+      body: JSON.stringify({ text: text.slice(0, 1800), model_id: config.elevenLabsModel }),
+    });
+    if (!response.ok) return null;
+    const buffer = Buffer.from(await response.arrayBuffer());
+    return { mimeType: 'audio/mpeg', base64: buffer.toString('base64') };
+  } catch (_) { return null; }
+}
+
 async function handleAgent(res, body) {
   const text = typeof body?.text === 'string' ? body.text.trim() : '';
   if (!text || text.length > 4000) return json(res, 400, { error: 'text is required and must be under 4000 characters.' });
   try {
     const result = await runAgent({ text, history: body.history });
-    return json(res, 200, { reply: result.reply, toolRounds: result.toolRounds, model: config.geminiModel, audio: null, textOnly: true });
+    const audio = body.speak === true ? await createElevenLabsAudio(result.reply) : null;
+    return json(res, 200, { reply: result.reply, toolRounds: result.toolRounds, model: config.geminiModel, audio, voiceConfigured: Boolean(config.elevenLabsKey && config.elevenLabsVoiceId) });
   } catch (error) {
     return json(res, error.status || 500, { error: error.message || 'Agent request failed.' });
   }
@@ -174,7 +192,7 @@ const server = http.createServer(async (req, res) => {
       res.writeHead(204); return res.end();
     }
     if (config.allowedOrigin && req.headers.origin && req.headers.origin !== config.allowedOrigin) return json(res, 403, { error: 'Origin not allowed.' });
-    if (req.method === 'GET' && url.pathname === '/api/health') return json(res, 200, { ok: true, geminiConfigured: Boolean(config.geminiKey), model: config.geminiModel, textOnly: true });
+    if (req.method === 'GET' && url.pathname === '/api/health') return json(res, 200, { ok: true, geminiConfigured: Boolean(config.geminiKey), elevenLabsConfigured: Boolean(config.elevenLabsKey && config.elevenLabsVoiceId), model: config.geminiModel });
     if (req.method === 'POST' && url.pathname === '/api/agent') {
       let raw = '';
       for await (const chunk of req) { raw += chunk; if (raw.length > 100_000) return json(res, 413, { error: 'Request too large.' }); }
@@ -188,5 +206,5 @@ const server = http.createServer(async (req, res) => {
 
 server.listen(PORT, () => {
   console.log(`PARUU server listening on http://localhost:${PORT}`);
-  console.log(`Gemini: ${config.geminiKey ? 'configured' : 'not configured'} · Output: text only`);
+  console.log(`Gemini: ${config.geminiKey ? 'configured' : 'not configured'} · ElevenLabs: ${config.elevenLabsKey && config.elevenLabsVoiceId ? 'configured' : 'not configured'}`);
 });
