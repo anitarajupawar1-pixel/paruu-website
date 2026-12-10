@@ -4,7 +4,7 @@
 
   const css = document.createElement('style');
   css.textContent = `
-  #paruuMagicalHub{min-height:calc(100vh - 70px);padding:18px 12px 28px;box-sizing:border-box;background:radial-gradient(ellipse at 50% 35%,#071c30 0%,#020812 58%,#01040a 100%);color:#e7faff;font-family:inherit}
+  #paruuMagicalHub{min-height:0;padding:18px 12px 28px;box-sizing:border-box;background:radial-gradient(ellipse at 50% 35%,#071c30 0%,#020812 58%,#01040a 100%);color:#e7faff;font-family:inherit}
   #paruuMagicalHub *{box-sizing:border-box}
   .pn-wrap{width:min(100%,1100px);margin:auto}
   .pn-head{display:flex;justify-content:space-between;align-items:center;margin-bottom:16px;gap:10px}
@@ -17,6 +17,12 @@
   .pn-panel{position:relative;border:1px solid #12445b;background:linear-gradient(145deg,#071725eF,#030b16f5);border-radius:13px;box-shadow:0 0 22px #00bce812,inset 0 0 24px #087b9b0b;padding:14px}
   .pn-left{display:flex;flex-direction:column;justify-content:center;gap:12px}
   .pn-kicker{font-size:9px;letter-spacing:2px;color:#6395a8;margin-bottom:3px}
+  .settings-icon-nav{display:flex;flex-direction:column;gap:8px;width:100%;margin:0 0 14px}
+  .settings-view[hidden]{display:none!important}
+  .settings-status-grid{display:flex;flex-direction:column;gap:8px;margin-bottom:12px}
+  .settings-back{display:block;width:100%;margin:0 0 12px;padding:9px 11px;border:1px solid #245267;border-radius:8px;background:#061725;color:#55dfff;text-align:left;font:700 10px inherit;letter-spacing:1px;cursor:pointer}
+  .settings-section-title{margin:4px 0 12px;color:#dffaff;font-size:12px;letter-spacing:1px}
+
   .pn-node{display:flex;align-items:center;gap:10px;width:100%;min-height:58px;padding:9px;border-radius:9px;background:#061725;color:#dffaff;text-align:left;border:1px solid var(--c);box-shadow:inset 0 0 15px color-mix(in srgb,var(--c) 10%,transparent),0 0 12px color-mix(in srgb,var(--c) 15%,transparent);cursor:pointer}
   .pn-node .pn-symbol{width:34px;height:34px;display:grid;place-items:center;border:1px solid var(--c);border-radius:8px;color:var(--c);font-size:19px;text-shadow:0 0 10px var(--c);flex-shrink:0}
   .pn-node b{font-size:10px;letter-spacing:1px}
@@ -109,9 +115,6 @@
         </section>
         <aside class="pn-panel pn-right">
           <div class="pn-kicker">QUICK ACCESS</div>
-          <button class="pn-tool" data-ph="voice"><span>♫</span><div><b>VOICE</b><small>Voice controls</small></div></button>
-          <button class="pn-tool" data-ph="history"><span>◷</span><div><b>HISTORY</b><small>Past conversations</small></div></button>
-          <button class="pn-tool" data-ph="notes"><span>▤</span><div><b>NOTES</b><small>Personal notes</small></div></button>
         </aside>
       </div>
       <section class="pn-visual">
@@ -256,5 +259,44 @@
     else if(a==='character')open('◇ CHARACTER','<p><strong>PARUU</strong> — Hindi-first personal AI companion.</p><p>Warm, friendly and natural conversation.</p>');
     else runAction(a);
   });
+  document.addEventListener('click', event => {
+    const button = event.target.closest('[data-settings-action]');
+    if (!button) return;
+    const action = button.dataset.settingsAction;
+    if (action === 'voice') {
+      clickExisting('[data-panel="voice"]');
+    } else if (action === 'history' || action === 'notes') {
+      document.querySelector('#closeDialog')?.click();
+      if (action === 'history') showHistory();
+      else showNotes();
+    }
+  });
   document.addEventListener('keydown',e=>{if(e.key==='Escape')close();});
+
+  const syncPanelHeights = () => {
+    const left = screen.querySelector('.pn-left');
+    const right = screen.querySelector('.pn-right');
+    if (!left || !right) return;
+
+    if (window.innerWidth <= 650) {
+      right.style.minHeight = '0';
+      right.style.height = `${left.getBoundingClientRect().height}px`;
+    } else {
+      right.style.height = '';
+      right.style.minHeight = '';
+    }
+  };
+
+  requestAnimationFrame(syncPanelHeights);
+  window.addEventListener('resize', syncPanelHeights, { passive: true });
+
+  if (window.ResizeObserver) {
+    const panelObserver = new ResizeObserver(syncPanelHeights);
+    const leftPanel = screen.querySelector('.pn-left');
+    if (leftPanel) panelObserver.observe(leftPanel);
+  }
+
+  if (document.fonts && document.fonts.ready) {
+    document.fonts.ready.then(syncPanelHeights);
+  }
 })();

@@ -749,9 +749,75 @@
       </div><div class="dialog-note">यह browser की built-in speech सुविधा है, Android provider नहीं। Reference player मूल recording चलाता है; यह voice cloning या लगातार background music नहीं है। Speech recognition browser के अपने service/privacy नियमों पर निर्भर हो सकती है; text अपने आप OpenAI को नहीं भेजा जाता।</div>`,
     },
     settings: {
-      title: 'Settings & privacy',
-      lead: 'This page uses browser-local session state. Microphone audio is analyzed in memory only while the mic is on.',
-      body: `<div class="dialog-status-list"><div class="dialog-status-row"><span>AI service</span><strong class="not-connected">Not configured</strong></div><div class="dialog-status-row"><span>Android app bridge</span><strong class="not-connected">Not attached</strong></div><div class="dialog-status-row"><span>Browser network</span><strong id="dialogNetwork">—</strong></div><div class="dialog-status-row"><span>Microphone permission</span><strong id="dialogMic">—</strong></div></div><section class="provider-setup" aria-labelledby="elevenLabsHeading"><div class="provider-setup-heading"><div><span class="section-overline">VOICE PROVIDER</span><h3 id="elevenLabsHeading">ElevenLabs · Palak M</h3></div><span class="provider-badge">OPTIONAL</span></div><label class="voice-field"><span>API key</span><input id="elevenLabsApiKey" type="password" autocomplete="off" placeholder="xi-api-key…" /></label><label class="voice-field"><span>Voice ID</span><input id="elevenLabsVoiceId" type="text" autocomplete="off" placeholder="Paste Palak M Voice ID" /></label><p id="elevenLabsStatus" class="voice-help" aria-live="polite"></p><div class="voice-actions"><button class="dialog-action" id="saveElevenLabs" type="button">Save connection</button><button class="dialog-action" id="testElevenLabs" type="button">Test Palak M</button><button class="dialog-action" id="clearElevenLabs" type="button">Clear</button></div><p class="provider-security-note">Key is kept only in this browser tab’s session storage and is sent directly to ElevenLabs for preview. For a public production app, use a server-side proxy instead of exposing an API key in the browser.</p></section><section class="provider-setup update-setup" aria-labelledby="updateHeading"><div class="provider-setup-heading"><div><span class="section-overline">APP MAINTENANCE</span><h3 id="updateHeading">PARUU updates</h3></div><span class="provider-badge">v${APP_VERSION}</span></div><p id="updateStatus" class="voice-help">Check GitHub Releases for a newer APK.</p><div class="voice-actions"><button class="dialog-action" id="checkForUpdates" type="button">Check for updates</button><button class="dialog-action" id="downloadUpdate" type="button" disabled>Download update</button></div><p class="provider-security-note">An update can install over the old app only when the APK keeps the same app ID and signing key and has a higher Android versionCode. Uninstalling is not required in that case.</p></section><label class="settings-toggle-row"><span><strong>Reduce motion</strong><small>Pause the orb and ambient interface animations.</small></span><input class="toggle" id="motionToggle" type="checkbox" aria-label="Reduce motion" /></label><div class="dialog-note">Browser microphone audio is not stored. Closing this tab clears the ElevenLabs key and Voice ID.</div>`,
+      title: '',
+      lead: '',
+      body: `<div class="settings-icon-nav" data-settings-view="menu" role="group" aria-label="Settings menu">
+        <button type="button" class="pn-node pn-settings" data-settings-open="privacy"><span class="pn-symbol">⚙</span><span><b>SETTINGS &amp; PRIVACY</b><small>PRIVACY &amp; CONTROLS</small></span></button>
+        <button type="button" class="pn-node" style="--c:#39eaff" data-settings-open="provider"><span class="pn-symbol">♫</span><span><b>VOICE PROVIDER</b><small>ELEVENLABS &amp; VOICE SETUP</small></span></button>
+        <button type="button" class="pn-node pn-skills" data-settings-open="maintenance"><span class="pn-symbol">⟳</span><span><b>APP MAINTENANCE</b><small>UPDATES &amp; APP STATUS</small></span></button>
+        <button type="button" class="pn-node pn-character" data-settings-action="voice"><span class="pn-symbol">🎙</span><span><b>VOICE</b><small>VOICE CONTROLS</small></span></button>
+        <button type="button" class="pn-node" style="--c:#ffc15c" data-settings-action="history"><span class="pn-symbol">◷</span><span><b>HISTORY</b><small>PAST CONVERSATIONS</small></span></button>
+        <button type="button" class="pn-node" style="--c:#b69aff" data-settings-action="notes"><span class="pn-symbol">▤</span><span><b>NOTES</b><small>PERSONAL NOTES</small></span></button>
+      </div>
+
+      <section class="settings-view" data-settings-view="privacy" hidden>
+        <button type="button" class="settings-back" data-settings-back>← BACK</button>
+        <div class="settings-status-grid">
+          <button type="button" class="pn-node" style="--c:#39eaff" data-settings-open="ai-service"><span class="pn-symbol">✧</span><span><b>AI SERVICE</b><small id="dialogAIStatus">NOT CONFIGURED</small></span></button>
+          <button type="button" class="pn-node" style="--c:#ffbd59" data-settings-open="android-bridge"><span class="pn-symbol">▣</span><span><b>ANDROID APP BRIDGE</b><small id="dialogBridgeStatus">NOT ATTACHED</small></span></button>
+          <button type="button" class="pn-node" style="--c:#55f5b1" data-settings-open="browser-network"><span class="pn-symbol">◎</span><span><b>BROWSER NETWORK</b><small id="dialogNetwork">—</small></span></button>
+          <button type="button" class="pn-node pn-character" data-settings-open="microphone-permission"><span class="pn-symbol">🎙</span><span><b>MICROPHONE PERMISSION</b><small id="dialogMic">—</small></span></button>
+        </div>
+        <label class="settings-toggle-row"><span><strong>Reduce motion</strong><small>Pause the orb and ambient interface animations.</small></span><input class="toggle" id="motionToggle" type="checkbox" aria-label="Reduce motion" /></label>
+      </section>
+
+      <section class="settings-view" data-settings-view="ai-service" hidden>
+        <button type="button" class="settings-back" data-settings-back>← BACK</button>
+        <h3 class="settings-section-title">AI SERVICE</h3>
+        <div class="provider-setup"><p class="voice-help">Current status: <strong id="dialogAIStatusDetail">Not configured</strong></p><p class="provider-security-note">AI service connection is not configured yet. Future AI provider connection settings can be added here.</p></div>
+      </section>
+
+      <section class="settings-view" data-settings-view="android-bridge" hidden>
+        <button type="button" class="settings-back" data-settings-back>← BACK</button>
+        <h3 class="settings-section-title">ANDROID APP BRIDGE</h3>
+        <div class="provider-setup"><p class="voice-help">Current status: <strong id="dialogBridgeStatusDetail">Not attached</strong></p><p class="provider-security-note">The Android app bridge is not attached. Future Android connection and permission controls can be added here.</p></div>
+      </section>
+
+      <section class="settings-view" data-settings-view="browser-network" hidden>
+        <button type="button" class="settings-back" data-settings-back>← BACK</button>
+        <h3 class="settings-section-title">BROWSER NETWORK</h3>
+        <div class="provider-setup"><p class="voice-help">Current status: <strong id="dialogNetworkDetail">—</strong></p><p class="provider-security-note">This status reflects the browser's current network connection.</p></div>
+      </section>
+
+      <section class="settings-view" data-settings-view="microphone-permission" hidden>
+        <button type="button" class="settings-back" data-settings-back>← BACK</button>
+        <h3 class="settings-section-title">MICROPHONE PERMISSION</h3>
+        <div class="provider-setup"><p class="voice-help">Current status: <strong id="dialogMicDetail">—</strong></p><p class="provider-security-note">This shows the browser microphone permission and whether the microphone is currently active.</p></div>
+      </section>
+
+      <section class="settings-view" data-settings-view="provider" hidden>
+        <button type="button" class="settings-back" data-settings-back>← BACK</button>
+        <h3 class="settings-section-title">VOICE PROVIDER</h3>
+        <section class="provider-setup" aria-labelledby="elevenLabsHeading">
+          <div class="provider-setup-heading"><div><h3 id="elevenLabsHeading">ElevenLabs · Palak M</h3></div><span class="provider-badge">OPTIONAL</span></div>
+          <label class="voice-field"><span>API key</span><input id="elevenLabsApiKey" type="password" autocomplete="off" placeholder="xi-api-key…" /></label>
+          <label class="voice-field"><span>Voice ID</span><input id="elevenLabsVoiceId" type="text" autocomplete="off" placeholder="Paste Palak M Voice ID" /></label>
+          <p id="elevenLabsStatus" class="voice-help" aria-live="polite"></p>
+          <div class="voice-actions"><button class="dialog-action" id="saveElevenLabs" type="button">Save connection</button><button class="dialog-action" id="testElevenLabs" type="button">Test Palak M</button><button class="dialog-action" id="clearElevenLabs" type="button">Clear</button></div>
+          <p class="provider-security-note">Key is kept only in this browser tab’s session storage and is sent directly to ElevenLabs for preview. For a public production app, use a server-side proxy instead of exposing an API key in the browser.</p>
+        </section>
+      </section>
+
+      <section class="settings-view" data-settings-view="maintenance" hidden>
+        <button type="button" class="settings-back" data-settings-back>← BACK</button>
+        <h3 class="settings-section-title">APP MAINTENANCE</h3>
+        <section class="provider-setup update-setup" aria-labelledby="updateHeading">
+          <div class="provider-setup-heading"><div><h3 id="updateHeading">PARUU updates</h3></div><span class="provider-badge">v${APP_VERSION}</span></div>
+          <p id="updateStatus" class="voice-help">Check GitHub Releases for a newer APK.</p>
+          <div class="voice-actions"><button class="dialog-action" id="checkForUpdates" type="button">Check for updates</button><button class="dialog-action" id="downloadUpdate" type="button" disabled>Download update</button></div>
+          <p class="provider-security-note">An update can install over the old app only when the APK keeps the same app ID and signing key and has a higher Android versionCode. Uninstalling is not required in that case.</p>
+        </section>
+      </section>`,
     },
   };
 
@@ -759,7 +825,7 @@
     const panel = panels[name];
     if (!panel) return;
     state.previousDialogFocus = trigger || document.activeElement;
-    ui.dialogContent.innerHTML = `<h2 id="dialogTitle" class="dialog-title">${panel.title}</h2><p class="dialog-lead">${panel.lead}</p>${panel.body}`;
+    ui.dialogContent.innerHTML = `${panel.title ? `<h2 id="dialogTitle" class="dialog-title">${panel.title}</h2>` : ""}<p class="dialog-lead">${panel.lead}</p>${panel.body}`;
     if (name === 'voice') {
       const microphoneAvailable = Boolean(navigator.mediaDevices?.getUserMedia);
       const synthAvailable = Boolean(window.speechSynthesis && window.SpeechSynthesisUtterance);
@@ -839,15 +905,44 @@
       });
     }
     if (name === 'settings') {
+      const settingsViews = $$('[data-settings-view]', ui.dialogContent);
+      const showSettingsView = view => {
+        settingsViews.forEach(section => {
+          section.hidden = section.dataset.settingsView !== view;
+        });
+      };
+      ui.dialogContent.querySelectorAll('[data-settings-open]').forEach(button => {
+        button.addEventListener('click', () => showSettingsView(button.dataset.settingsOpen));
+      });
+      ui.dialogContent.querySelectorAll('[data-settings-back]').forEach(button => {
+        button.addEventListener('click', () => showSettingsView(
+          button.closest('[data-settings-view]')?.dataset.settingsView === 'privacy' ? 'menu' :
+          button.closest('[data-settings-view]')?.dataset.settingsView === 'menu' ? 'menu' :
+          button.closest('[data-settings-view]')?.dataset.settingsView === 'privacy' ? 'menu' :
+          button.closest('[data-settings-view]')?.dataset.settingsView === 'provider' ||
+          button.closest('[data-settings-view]')?.dataset.settingsView === 'maintenance' ||
+          button.closest('[data-settings-view]')?.dataset.settingsView === 'ai-service' ||
+          button.closest('[data-settings-view]')?.dataset.settingsView === 'android-bridge' ||
+          button.closest('[data-settings-view]')?.dataset.settingsView === 'browser-network' ||
+          button.closest('[data-settings-view]')?.dataset.settingsView === 'microphone-permission'
+            ? (button.closest('[data-settings-view]')?.dataset.settingsView === 'privacy' ? 'menu' : 'privacy')
+            : 'menu'
+        ));
+      });
+      showSettingsView('menu');
       const motionToggle = $('#motionToggle', ui.dialogContent);
       motionToggle.checked = document.documentElement.classList.contains('no-motion');
       motionToggle.addEventListener('change', () => {
         document.documentElement.classList.toggle('no-motion', motionToggle.checked);
       });
-      $('#dialogNetwork', ui.dialogContent).textContent = navigator.onLine ? 'Online' : 'Offline';
-      $('#dialogMic', ui.dialogContent).textContent = state.stream ? 'Active · local'
+      const networkStatus = navigator.onLine ? 'Online' : 'Offline';
+      $('#dialogNetwork', ui.dialogContent).textContent = networkStatus;
+      $('#dialogNetworkDetail', ui.dialogContent).textContent = networkStatus;
+      const micStatus = state.stream ? 'Active · local'
         : state.micPermission === 'denied' ? 'Blocked'
           : state.micPermission === 'granted' ? 'Allowed · off' : 'Off';
+      $('#dialogMic', ui.dialogContent).textContent = micStatus;
+      $('#dialogMicDetail', ui.dialogContent).textContent = micStatus;
       updateElevenLabsForm();
       $('#saveElevenLabs', ui.dialogContent).addEventListener('click', saveElevenLabsSettings);
       $('#clearElevenLabs', ui.dialogContent).addEventListener('click', clearElevenLabsSettings);
