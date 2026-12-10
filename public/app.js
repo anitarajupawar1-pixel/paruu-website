@@ -95,6 +95,7 @@
         ? 'Microphone input is measured locally. Browser speech-to-text is unavailable or inactive.'
         : copy.sub;
     ui.stateDot.className = `state-dot ${next === 'error' ? 'is-error' : ''}`;
+    window.setParuuHudState?.(next);
     const micActive = Boolean(state.liveActive || state.stream || state.recognizing);
     ui.micToggle.setAttribute('aria-pressed', String(micActive));
     ui.micButtonText.textContent = micActive ? 'Stop listening' : 'Start speaking';
@@ -707,24 +708,26 @@
 
   const panels = {
     memory: {
-      title: 'Memory space',
-      lead: 'A place for PARUU memory features. This dashboard preview does not currently store a persistent personal memory vault.',
-      body: `<div class="dialog-status-list"><div class="dialog-status-row"><span>Memory vault</span><strong class="not-connected">Not configured</strong></div><div class="dialog-status-row"><span>Current session</span><strong>Temporary</strong></div><div class="dialog-status-row"><span>Persistent storage</span><strong class="not-connected">Not enabled</strong></div></div><div class="dialog-note">Your conversations and personal details are not being saved to a new memory database by this panel.</div>`,
+
+      title: 'Memory',
+      lead: 'PARUU ki important preferences is device ke browser mein locally save hoti hain.',
+      body: `<div class="provider-setup"><label class="voice-field"><span>Save a memory</span><input id="memoryInput" maxlength="240" placeholder="Mujhe Hindi mein jawab dena pasand hai…" /></label><div class="voice-actions"><button class="dialog-action" id="saveMemory" type="button">Save memory</button><button class="dialog-action" id="clearMemories" type="button">Clear memories</button></div><p id="memoryStatus" class="voice-help" aria-live="polite"></p><div id="memoryList" class="dialog-status-list"></div></div><div class="dialog-note">Memory browser-local hai. API key ya private credential yahan save nahi kiye jaate.</div>`,
     },
     skills: {
-      title: 'PARUU skills',
-      lead: 'The capabilities available through the current dashboard and connected browser services.',
-      body: `<div class="dialog-status-list"><div class="dialog-status-row"><span>Voice input</span><strong>Browser support</strong></div><div class="dialog-status-row"><span>Voice output</span><strong>Browser / configured provider</strong></div><div class="dialog-status-row"><span>AI conversation</span><strong>Server agent</strong></div><div class="dialog-status-row"><span>App updates</span><strong>GitHub releases</strong></div></div><div class="dialog-note">Available skills depend on browser permissions and the services configured for this installation.</div>`,
+      title: 'Skills',
+      lead: 'PARUU ke connected safe tools ko yahan se test karein.',
+      body: `<div class="provider-setup"><p class="voice-help">Gemini agent currently time aur app-status tools use kar sakta hai.</p><div class="voice-actions"><button class="dialog-action" id="runTimeSkill" type="button">Get current time</button><button class="dialog-action" id="runStatusSkill" type="button">Check app status</button></div><p id="skillStatus" class="voice-help" aria-live="polite">Ready.</p></div><div class="dialog-note">Sensitive actions ke liye future tools confirmation maangenge.</div>`,
     },
     character: {
-      title: 'PARUU character',
-      lead: 'A calm, thoughtful, voice-first companion — designed to listen, understand and respond with care.',
-      body: `<div class="dialog-status-list"><div class="dialog-status-row"><span>Personality</span><strong>Calm &amp; warm</strong></div><div class="dialog-status-row"><span>Communication</span><strong>Natural conversation</strong></div><div class="dialog-status-row"><span>Voice language</span><strong>Hindi / English</strong></div><div class="dialog-status-row"><span>Identity</span><strong>PARUU AI</strong></div></div><div class="dialog-note">This panel describes the intended assistant character; it does not independently change the AI model's system prompt.</div>`,
+      title: 'Character',
+      lead: 'PARUU ka naam aur conversation personality set karein.',
+      body: `<div class="provider-setup"><label class="voice-field"><span>Assistant name</span><input id="personaNameInput" maxlength="32" placeholder="PARUU" /></label><button class="dialog-action" id="savePersona" type="button">Save character</button><p id="personaStatus" class="voice-help" aria-live="polite"></p></div><div class="dialog-note">Name HUD status line aur future voice replies mein use hoga.</div>`,
     },
     conversation: {
       title: 'Your conversation',
-      lead: 'Ask PARUU by voice or type a message below. The browser calls the secure agent backend; your OpenAI key stays on the server.',
+      lead: 'Ask PARUU by voice or type a message below. The browser calls the secure agent backend; provider API keys stay on the server.',
       body: `<div class="conversation-thread dialog-chat-history" id="agentHistory" aria-live="polite"><div class="no-messages"><strong>Start a conversation</strong><p>Use the microphone or type a message. PARUU will answer here.</p></div></div><form class="agent-compose" id="agentCompose"><input id="agentInput" type="text" maxlength="4000" placeholder="PARUU, aaj ka plan batao…" autocomplete="off" /><button class="dialog-action" type="submit">Send</button></form><div class="dialog-note">The agent backend executes only the safe tools configured on the server. API keys are never sent from this browser.</div>`,
+
     },
     voice: {
       title: 'Voice settings',
@@ -776,6 +779,29 @@
         if (!state.liveActive) button.textContent = button.dataset.idleLabel;
       });
       refreshSpeechVoices();
+    }
+    if (name === 'memory') {
+      const readMemories = () => { try { return JSON.parse(localStorage.getItem('paruu.memories') || '[]'); } catch (_) { return []; } };
+      const renderMemories = () => {
+        const list = $('#memoryList', ui.dialogContent); if (!list) return;
+        const memories = readMemories();
+        list.replaceChildren();
+        if (!memories.length) { list.innerHTML = '<div class="dialog-status-row"><span>No memories saved</span><strong>—</strong></div>'; return; }
+        memories.forEach((memory, index) => { const row = document.createElement('div'); row.className = 'dialog-status-row'; row.innerHTML = `<span>${memory}</span><button class="dialog-action" data-memory-index="${index}" type="button">Remove</button>`; list.append(row); });
+        list.querySelectorAll('[data-memory-index]').forEach(button => button.addEventListener('click', () => { const memories = readMemories(); memories.splice(Number(button.dataset.memoryIndex), 1); localStorage.setItem('paruu.memories', JSON.stringify(memories)); renderMemories(); }));
+      };
+      renderMemories();
+      $('#saveMemory', ui.dialogContent)?.addEventListener('click', () => { const input = $('#memoryInput', ui.dialogContent); const value = input?.value.trim(); if (!value) return; const memories = readMemories(); memories.unshift(value); localStorage.setItem('paruu.memories', JSON.stringify(memories.slice(0, 20))); input.value = ''; $('#memoryStatus', ui.dialogContent).textContent = 'Memory saved on this device.'; renderMemories(); });
+      $('#clearMemories', ui.dialogContent)?.addEventListener('click', () => { localStorage.removeItem('paruu.memories'); $('#memoryStatus', ui.dialogContent).textContent = 'Memories cleared.'; renderMemories(); });
+    }
+    if (name === 'skills') {
+      const runSkill = prompt => { $('#skillStatus', ui.dialogContent).textContent = 'PARUU is working…'; appendConversationMessage('user', prompt); sendAgentMessage(prompt); $('#skillStatus', ui.dialogContent).textContent = 'Request sent to Gemini agent.'; };
+      $('#runTimeSkill', ui.dialogContent)?.addEventListener('click', () => runSkill('PARUU, current time aur date batao.'));
+      $('#runStatusSkill', ui.dialogContent)?.addEventListener('click', () => runSkill('PARUU, app status check karke batao.'));
+    }
+    if (name === 'character') {
+      const input = $('#personaNameInput', ui.dialogContent); if (input) input.value = localStorage.getItem('paruu.personaName') || 'PARUU';
+      $('#savePersona', ui.dialogContent)?.addEventListener('click', () => { const name = input?.value.trim() || 'PARUU'; localStorage.setItem('paruu.personaName', name); window.setParuuHudPersonaName?.(name); $('#personaStatus', ui.dialogContent).textContent = `${name} character saved.`; });
     }
     if (name === 'conversation') {
       const chatHistory = $('#agentHistory', ui.dialogContent);
@@ -853,6 +879,22 @@
   });
 
   ui.micToggle.addEventListener('click', startMicrophone);
+  document.querySelectorAll('[data-node]').forEach(button => button.addEventListener('click', () => {
+    const node = button.dataset.node;
+    window.onNodeTap?.(node);
+    openPanel(node, button);
+  }));
+  document.querySelectorAll('[data-mode]').forEach(button => button.addEventListener('click', () => {
+    document.querySelectorAll('[data-mode]').forEach(item => item.classList.toggle('is-active', item === button));
+    window.onModeChange?.(button.dataset.mode);
+    showToast(`${button.dataset.mode} mode active.`);
+  }));
+  $('#terminateButton')?.addEventListener('click', () => {
+    stopMicrophone('muted');
+    window.onTerminate?.();
+    window.setParuuHudState?.('idle');
+    showToast('PARUU session terminated.');
+  });
   ui.musicToggle.addEventListener('click', toggleMusic);
   ui.backgroundMusic.addEventListener('play', renderMusicState);
   ui.backgroundMusic.addEventListener('pause', renderMusicState);
