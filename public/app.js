@@ -10,6 +10,7 @@
   const state = {
     assistant: 'idle',
     stream: null,
+    liveActive: false,
     micPermission: 'unknown',
     microphoneStarting: false,
     recognition: null,
@@ -71,12 +72,12 @@
   });
 
   const stateCopy = {
-    idle: { label: 'IDLE', mode: 'STANDBY', title: 'Ready when you are.', sub: 'OpenAI and the Android voice service aren’t connected to this dashboard.' },
-    listening: { label: 'LISTENING', mode: 'INPUT ACTIVE', title: 'Microphone is active.', sub: 'Browser speech recognition is active. Audio handling follows the browser speech service privacy rules; recognized text is not automatically sent to OpenAI.' },
-    muted: { label: 'MUTED', mode: 'INPUT PAUSED', title: 'Microphone is off.', sub: 'No audio is being captured. You can enable the browser mic when you choose.' },
+    idle: { label: 'IDLE', mode: 'STANDBY', title: 'Ready when you are.', sub: 'Gemini Live voice is ready when you want to talk.' },
+    listening: { label: 'LISTENING', mode: 'INPUT ACTIVE', title: 'Microphone is active.', sub: 'Gemini Live is receiving microphone audio for real-time conversation.' },
+    muted: { label: 'MUTED', mode: 'INPUT PAUSED', title: 'Microphone is off.', sub: 'Gemini Live microphone is off. Start voice input whenever you are ready.' },
     error: { label: 'ERROR', mode: 'CHECK INPUT', title: 'Microphone unavailable.', sub: 'Check browser permission or device availability, then try again.' },
     thinking: { label: 'THINKING', mode: 'AI PROCESSING', title: 'Working through it.', sub: 'This state appears when an AI service reports that it is processing.' },
-    speaking: { label: 'SPEAKING', mode: 'VOICE OUTPUT', title: 'Speaking to you.', sub: 'Playing a sample with the browser speech engine.' },
+    speaking: { label: 'SPEAKING', mode: 'VOICE OUTPUT', title: 'Speaking to you.', sub: 'PARUU is speaking through the connected voice service.' },
   };
 
   function setState(next) {
@@ -94,19 +95,20 @@
         ? 'Microphone input is measured locally. Browser speech-to-text is unavailable or inactive.'
         : copy.sub;
     ui.stateDot.className = `state-dot ${next === 'error' ? 'is-error' : ''}`;
-    const micActive = Boolean(state.stream || state.recognizing);
+    const micActive = Boolean(state.liveActive || state.stream || state.recognizing);
     ui.micToggle.setAttribute('aria-pressed', String(micActive));
     ui.micButtonText.textContent = micActive ? 'Stop listening' : 'Start speaking';
-    const micStatus = state.recognizing ? 'Listening · speech'
+    const micStatus = state.liveActive ? 'Active · Gemini Live'
+      : state.recognizing ? 'Listening · speech'
       : state.stream ? 'Active · local'
       : state.micPermission === 'denied' ? 'Blocked'
         : next === 'error' ? 'Unavailable'
           : state.micPermission === 'granted' ? 'Allowed · off' : 'Off';
     ui.deviceMicValue.textContent = micStatus;
     ui.deviceMicValue.className = `metric-value${micActive ? ' is-good' : (state.micPermission === 'denied' || next === 'error') ? ' is-warn' : ''}`;
-    ui.waveformBadge.classList.toggle('is-live', Boolean(state.stream));
-    ui.waveformBadge.innerHTML = `<i></i> ${state.stream ? 'LIVE INPUT' : state.recognizing ? 'VOICE RECOGNITION' : next === 'error' ? 'UNAVAILABLE' : 'WAITING'}`;
-    ui.waveformDescription.textContent = state.stream ? (state.analyser ? 'Measured from browser microphone' : 'Microphone active · level unavailable') : state.recognizing ? 'Speech recognition active · level unavailable' : 'No microphone data';
+    ui.waveformBadge.classList.toggle('is-live', micActive);
+    ui.waveformBadge.innerHTML = `<i></i> ${state.liveActive || state.stream ? 'GEMINI LIVE' : state.recognizing ? 'VOICE RECOGNITION' : next === 'error' ? 'UNAVAILABLE' : 'WAITING'}`;
+    ui.waveformDescription.textContent = state.liveActive ? 'Microphone audio is streaming to Gemini Live.' : state.stream ? (state.analyser ? 'Measured from browser microphone' : 'Microphone active · level unavailable') : state.recognizing ? 'Speech recognition active · level unavailable' : 'No microphone data';
     const navMic = $('[data-action="mic"]');
     if (navMic) navMic.setAttribute('aria-pressed', String(micActive));
     const voiceListen = $('#voiceListen', ui.dialogContent);
@@ -114,10 +116,12 @@
       voiceListen.textContent = micActive ? 'Stop microphone' : (voiceListen.dataset.idleLabel || 'Start speaking');
       voiceListen.setAttribute('aria-pressed', String(micActive));
     }
-    const copyLine = state.recognizing
-      ? 'Browser speech recognition is active. Audio handling follows the browser speech service privacy rules; recognized text is not automatically sent to OpenAI.'
+    const copyLine = state.liveActive
+      ? 'Gemini Live is receiving microphone audio for real-time processing. Stop listening to end audio streaming.'
+      : state.recognizing
+      ? 'Speech recognition is active.'
       : next === 'listening'
-      ? 'Microphone on · input is measured locally and is not recorded or sent.'
+      ? 'Microphone is active.'
       : next === 'error'
         ? 'Microphone access failed. No audio is being captured.'
         : 'Microphone off. No audio is being captured or sent.';
@@ -162,12 +166,8 @@
     state.animationFrame = requestAnimationFrame(draw);
   }
 
-  function hasSpeechRecognition() {
-    return Boolean(window.SpeechRecognition || window.webkitSpeechRecognition);
-  }
-
   function hasMicrophoneInput() {
-    return Boolean(navigator.mediaDevices?.getUserMedia || hasSpeechRecognition());
+    return Boolean(document.getElementById('liveBtn') && navigator.mediaDevices?.getUserMedia);
   }
 
   function isSecureMicrophoneContext() {
@@ -202,162 +202,19 @@
     if (voiceListen) voiceListen.disabled = disabled || !hasMicrophoneInput();
   }
 
-  async function startMicrophone() {
-    if (state.microphoneStarting) return;
-    if (state.stream || state.recognizing) {
-      stopMicrophone('muted');
+  function startMicrophone() {
+    const liveButton = document.getElementById('liveBtn');
+    if (liveButton) {
+      liveButton.click();
       return;
     }
-    if (!isSecureMicrophoneContext()) {
-      state.microphoneMessage = microphoneFailureMessage();
-      setState('error');
-      showToast(state.microphoneMessage);
-      return;
-    }
-
-    const speechRecognitionAvailable = hasSpeechRecognition();
-    const getUserMedia = navigator.mediaDevices?.getUserMedia;
-    if (!getUserMedia) {
-      if (speechRecognitionAvailable) {
-        state.microphoneMessage = '';
-        startSpeechRecognition();
-        return;
-      }
-      state.microphoneMessage = 'This browser does not provide microphone input. Open PARUU in a supported browser and try again.';
-      setState('error');
-      showToast(state.microphoneMessage);
-      return;
-    }
-
-    state.microphoneStarting = true;
-    state.microphoneMessage = '';
-    ui.micButtonText.textContent = 'Requesting…';
-    setMicrophoneControlsDisabled(true);
-    try {
-      // Run from the user's tap so the browser can request microphone permission
-      // before the optional browser speech-recognition service starts.
-      const stream = await getUserMedia.call(navigator.mediaDevices, { audio: true, video: false });
-      state.stream = stream;
-      state.micPermission = 'granted';
-      if (document.hidden) {
-        stopMicrophone('muted');
-        return;
-      }
-      stream.getAudioTracks().forEach(track => track.addEventListener('ended', () => {
-        if (state.stream === stream) stopMicrophone('muted');
-      }, { once: true }));
-
-      const AudioContextClass = window.AudioContext || window.webkitAudioContext;
-      if (AudioContextClass) {
-        try {
-          state.audioContext = new AudioContextClass();
-          await state.audioContext.resume();
-          state.analyser = state.audioContext.createAnalyser();
-          state.analyser.fftSize = 256;
-          state.analyser.smoothingTimeConstant = 0.72;
-          state.source = state.audioContext.createMediaStreamSource(stream);
-          state.source.connect(state.analyser);
-        } catch (_) {
-          if (state.audioContext) state.audioContext.close().catch(() => {});
-          state.audioContext = null;
-          state.analyser = null;
-          state.source = null;
-        }
-      }
-
-      setState('listening');
-      if (state.analyser) renderAudio();
-      if (speechRecognitionAvailable) {
-        if (!startSpeechRecognition()) showToast('Mic access is active locally, but browser speech recognition could not start.');
-      } else {
-        showToast('Mic access is active locally. Speech-to-text is not available in this browser.');
-      }
-    } catch (error) {
-      releaseAudio();
-      state.micPermission = error?.name === 'NotAllowedError' || error?.name === 'SecurityError' ? 'denied' : 'unknown';
-      state.microphoneMessage = microphoneFailureMessage(error);
-      setState('error');
-      showToast(state.microphoneMessage);
-    } finally {
-      state.microphoneStarting = false;
-      setMicrophoneControlsDisabled(false);
-    }
-  }
-
-  function selectedLanguage() {
-    return $('#voiceLanguage', ui.dialogContent)?.value || 'hi-IN';
-  }
-
-  function startSpeechRecognition() {
-    const API = window.SpeechRecognition || window.webkitSpeechRecognition;
-    if (!API) return false;
-    try {
-      const recognition = new API();
-      recognition.lang = selectedLanguage();
-      recognition.continuous = false;
-      recognition.interimResults = true;
-      state.recognition = recognition;
-      state.recognizing = true;
-      state.transcript = '';
-      setState('listening');
-      recognition.onresult = event => {
-        let text = '';
-        for (let i = event.resultIndex; i < event.results.length; i += 1) text += event.results[i][0].transcript;
-        state.transcript = text.trim();
-        const preview = $('#transcriptPreview', ui.dialogContent);
-        if (preview) preview.textContent = state.transcript || 'सुन रही हूँ…';
-        if (event.results[event.results.length - 1]?.isFinal && state.transcript) showTranscript(state.transcript);
-      };
-      recognition.onerror = event => {
-        state.recognizing = false;
-        state.recognition = null;
-        try { recognition.stop(); } catch (_) { /* recognition may already be stopped */ }
-        const message = event.error === 'not-allowed'
-          ? 'Browser speech recognition is blocked. Allow microphone access for this site and try again.'
-          : event.error === 'no-speech'
-            ? 'No speech was detected. Keep the microphone on and try again.'
-            : `Browser speech recognition failed (${event.error}).`;
-        if (state.stream) {
-          setState('listening');
-          showToast(`${message} Microphone access remains local; speech-to-text is unavailable.`);
-        } else {
-          state.microphoneMessage = message;
-          setState('error');
-          showToast(message);
-        }
-      };
-      recognition.onend = () => {
-        state.recognizing = false;
-        state.recognition = null;
-        if (state.stream && state.assistant === 'listening') setState('listening');
-        else if (state.assistant === 'listening') setState('muted');
-      };
-      recognition.start();
-      return true;
-    } catch (error) {
-      state.recognizing = false;
-      state.recognition = null;
-      const message = `Browser speech recognition could not start${error?.message ? `: ${error.message}` : '.'}`;
-      if (state.stream) {
-        setState('listening');
-        showToast(`${message} Microphone input remains active locally.`);
-      } else {
-        state.microphoneMessage = message;
-        setState('error');
-        showToast(message);
-      }
-      return false;
-    }
-  }
-
-  function showTranscript(text) {
-    const cleanText = String(text || '').trim();
-    if (!cleanText) return;
-    appendConversationMessage('user', cleanText);
-    sendAgentMessage(cleanText);
+    showToast('Gemini Live voice is not available. Reload PARUU and try again.');
   }
 
   function appendConversationMessage(role, text) {
+    document.dispatchEvent(new CustomEvent('paruu:chat-message', {
+      detail: { role, text: String(text || '') }
+    }));
     const card = $('#conversationCard');
     if (!card) return;
     let thread = $('#conversationThread', card);
@@ -375,8 +232,81 @@
     content.textContent = text;
     message.append(label, content);
     thread.append(message);
+
+    const chatHistory = $('#agentHistory', ui.dialogContent);
+    if (chatHistory) {
+      chatHistory.querySelector('.no-messages')?.remove();
+      chatHistory.append(message.cloneNode(true));
+      chatHistory.scrollTop = chatHistory.scrollHeight;
+    }
     card.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
   }
+
+  function updateLiveChatMessage(event) {
+    const detail = event.detail || {};
+    const id = String(detail.id || '');
+    const role = detail.role === 'user' ? 'user' : 'assistant';
+    const text = String(detail.text || '');
+    if (!id) return;
+
+    const card = $('#conversationCard');
+    let thread = card && $('#conversationThread', card);
+
+    if (card && !thread) {
+      thread = document.createElement('div');
+      thread.id = 'conversationThread';
+      thread.className = 'conversation-thread';
+      $('.conversation-empty', card)?.replaceWith(thread);
+      if (!thread.parentNode) card.append(thread);
+    }
+
+    const chatHistory = $('#agentHistory', ui.dialogContent);
+    const targets = [thread, chatHistory].filter(Boolean);
+
+    targets.forEach(target => {
+      let message = Array.from(target.children).find(el => el.dataset.liveId === id);
+      if (!message) {
+        target.querySelector('.no-messages')?.remove();
+        message = document.createElement('article');
+        message.className = `conversation-message is-${role}`;
+        message.dataset.liveId = id;
+        const label = document.createElement('strong');
+        label.textContent = role === 'user' ? 'आपने कहा' : 'PARUU';
+        const content = document.createElement('p');
+        message.append(label, content);
+        target.append(message);
+      }
+
+      const content = message.querySelector('p');
+      if (content) content.textContent = text;
+      target.scrollTop = target.scrollHeight;
+    });
+
+    const historyList = document.querySelector('#pnHistoryList');
+    if (historyList) {
+      let item = Array.from(historyList.children).find(el => el.dataset.liveId === id);
+      if (!item) {
+        item = document.createElement('div');
+        item.className = 'pn-item';
+        item.dataset.liveId = id;
+        const label = document.createElement('strong');
+        label.textContent = role === 'user' ? 'आपने कहा' : 'PARUU';
+        const content = document.createElement('p');
+        item.append(label, content);
+        historyList.append(item);
+      }
+      item.querySelector('p').textContent = text;
+      const dialog = historyList.closest('.pn-dialog');
+      if (dialog) dialog.scrollTop = dialog.scrollHeight;
+    }
+
+    if (card) card.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+  }
+
+  document.addEventListener('paruu:chat-live', updateLiveChatMessage);
+  document.addEventListener('paruu:chat-message', event => {
+    if (event.detail?.id) updateLiveChatMessage(event);
+  });
 
   async function playAgentAudio(audioPayload) {
     if (!audioPayload?.base64) return false;
@@ -660,14 +590,10 @@
   }
 
   function stopMicrophone(next = 'muted') {
-    const recognition = state.recognition;
+    document.dispatchEvent(new CustomEvent('paruu:live-stop'));
+    state.liveActive = false;
     state.recognition = null;
     state.recognizing = false;
-    if (recognition) {
-      recognition.onend = null;
-      recognition.onerror = null;
-      try { recognition.stop(); } catch (_) { /* recognition may already be stopped */ }
-    }
     releaseAudio();
     setState(next);
   }
@@ -780,10 +706,25 @@
   }
 
   const panels = {
+    memory: {
+      title: 'Memory space',
+      lead: 'A place for PARUU memory features. This dashboard preview does not currently store a persistent personal memory vault.',
+      body: `<div class="dialog-status-list"><div class="dialog-status-row"><span>Memory vault</span><strong class="not-connected">Not configured</strong></div><div class="dialog-status-row"><span>Current session</span><strong>Temporary</strong></div><div class="dialog-status-row"><span>Persistent storage</span><strong class="not-connected">Not enabled</strong></div></div><div class="dialog-note">Your conversations and personal details are not being saved to a new memory database by this panel.</div>`,
+    },
+    skills: {
+      title: 'PARUU skills',
+      lead: 'The capabilities available through the current dashboard and connected browser services.',
+      body: `<div class="dialog-status-list"><div class="dialog-status-row"><span>Voice input</span><strong>Browser support</strong></div><div class="dialog-status-row"><span>Voice output</span><strong>Browser / configured provider</strong></div><div class="dialog-status-row"><span>AI conversation</span><strong>Server agent</strong></div><div class="dialog-status-row"><span>App updates</span><strong>GitHub releases</strong></div></div><div class="dialog-note">Available skills depend on browser permissions and the services configured for this installation.</div>`,
+    },
+    character: {
+      title: 'PARUU character',
+      lead: 'A calm, thoughtful, voice-first companion — designed to listen, understand and respond with care.',
+      body: `<div class="dialog-status-list"><div class="dialog-status-row"><span>Personality</span><strong>Calm &amp; warm</strong></div><div class="dialog-status-row"><span>Communication</span><strong>Natural conversation</strong></div><div class="dialog-status-row"><span>Voice language</span><strong>Hindi / English</strong></div><div class="dialog-status-row"><span>Identity</span><strong>PARUU AI</strong></div></div><div class="dialog-note">This panel describes the intended assistant character; it does not independently change the AI model's system prompt.</div>`,
+    },
     conversation: {
       title: 'Your conversation',
       lead: 'Ask PARUU by voice or type a message below. The browser calls the secure agent backend; your OpenAI key stays on the server.',
-      body: `<div class="no-messages"><strong>Start a conversation</strong><p>Use the microphone or type a message. PARUU will answer with OpenAI.</p></div><form class="agent-compose" id="agentCompose"><input id="agentInput" type="text" maxlength="4000" placeholder="PARUU, aaj ka plan batao…" autocomplete="off" /><button class="dialog-action" type="submit">Send</button></form><div class="dialog-note">The agent backend executes only the safe tools configured on the server. API keys are never sent from this browser.</div>`,
+      body: `<div class="conversation-thread dialog-chat-history" id="agentHistory" aria-live="polite"><div class="no-messages"><strong>Start a conversation</strong><p>Use the microphone or type a message. PARUU will answer here.</p></div></div><form class="agent-compose" id="agentCompose"><input id="agentInput" type="text" maxlength="4000" placeholder="PARUU, aaj ka plan batao…" autocomplete="off" /><button class="dialog-action" type="submit">Send</button></form><div class="dialog-note">The agent backend executes only the safe tools configured on the server. API keys are never sent from this browser.</div>`,
     },
     voice: {
       title: 'Voice settings',
@@ -794,7 +735,6 @@
         <label class="voice-field"><span>Browser voice</span><select id="voiceChoice" aria-label="Browser speech voice"><option>Loading browser voices…</option></select></label>
         <p id="voiceStatus" class="voice-help" aria-live="polite">Checking browser voice support…</p>
         <div class="voice-actions"><button class="dialog-action" id="voiceListen" type="button">Start Hindi voice input</button><button class="dialog-action" id="voiceTest" type="button">Play voice sample</button></div>
-        <p id="transcriptPreview" class="voice-transcript" aria-live="polite">बोले गए शब्द यहाँ दिखेंगे।</p>
         <section class="voice-reference" aria-label="Original reference recording">
           <div class="voice-reference-heading"><strong>Original reference recording</strong><span>VOICE + MUSIC</span></div>
           <p>मूल audio में दोनों speakers और background music साथ हैं। इसे केवल Play दबाने पर सुनें।</p>
@@ -818,15 +758,14 @@
     state.previousDialogFocus = trigger || document.activeElement;
     ui.dialogContent.innerHTML = `<h2 id="dialogTitle" class="dialog-title">${panel.title}</h2><p class="dialog-lead">${panel.lead}</p>${panel.body}`;
     if (name === 'voice') {
-      const recognitionAvailable = Boolean(window.SpeechRecognition || window.webkitSpeechRecognition);
       const microphoneAvailable = Boolean(navigator.mediaDevices?.getUserMedia);
       const synthAvailable = Boolean(window.speechSynthesis && window.SpeechSynthesisUtterance);
-      $('#recognitionStatus', ui.dialogContent).textContent = `Microphone: ${microphoneAvailable ? 'इस browser में उपलब्ध; tap पर permission माँगी जाएगी' : recognitionAvailable ? 'speech service से जुड़ा' : 'इस browser में उपलब्ध नहीं'}`;
+      $('#recognitionStatus', ui.dialogContent).textContent = `Gemini Live microphone: ${microphoneAvailable ? 'उपलब्ध; tap पर permission माँगी जाएगी' : 'इस browser में उपलब्ध नहीं'}`;
       $('#speechStatus', ui.dialogContent).textContent = `Speech output: ${synthAvailable ? 'इस browser में उपलब्ध' : 'इस browser में उपलब्ध नहीं'}`;
       const voiceListen = $('#voiceListen', ui.dialogContent);
       voiceListen.dataset.idleLabel = `Start ${selectedLanguage() === 'hi-IN' ? 'Hindi' : 'English'} voice input`;
-      voiceListen.textContent = state.stream || state.recognizing ? 'Stop microphone' : voiceListen.dataset.idleLabel;
-      voiceListen.disabled = !microphoneAvailable && !recognitionAvailable;
+      voiceListen.textContent = state.liveActive ? 'Stop Gemini Live' : voiceListen.dataset.idleLabel;
+      voiceListen.disabled = !microphoneAvailable;
       $('#voiceTest', ui.dialogContent).disabled = !synthAvailable && !(state.elevenLabs.apiKey && state.elevenLabs.voiceId);
       $('#voiceTest', ui.dialogContent).textContent = state.elevenLabs.apiKey && state.elevenLabs.voiceId ? 'Play ElevenLabs sample' : 'Play voice sample';
       voiceListen.addEventListener('click', startMicrophone);
@@ -834,11 +773,34 @@
       $('#voiceLanguage', ui.dialogContent).addEventListener('change', event => {
         const button = $('#voiceListen', ui.dialogContent);
         button.dataset.idleLabel = `Start ${event.target.value === 'hi-IN' ? 'Hindi' : 'English'} voice input`;
-        if (!state.stream && !state.recognizing) button.textContent = button.dataset.idleLabel;
+        if (!state.liveActive) button.textContent = button.dataset.idleLabel;
       });
       refreshSpeechVoices();
     }
     if (name === 'conversation') {
+      const chatHistory = $('#agentHistory', ui.dialogContent);
+      const savedThread = $('#conversationThread', $('#conversationCard'));
+      if (chatHistory) {
+        let saved = [];
+        try { saved = JSON.parse(localStorage.getItem('paruuChatHistory') || '[]'); } catch (_) {}
+        if (saved.length) {
+          chatHistory.replaceChildren();
+          saved.forEach(entry => {
+            const message = document.createElement('article');
+            message.className = `conversation-message is-${entry.role === 'user' ? 'user' : 'assistant'}`;
+            if (entry.id) message.dataset.liveId = entry.id;
+            const label = document.createElement('strong');
+            label.textContent = entry.role === 'user' ? 'आपने कहा' : 'PARUU';
+            const content = document.createElement('p');
+            content.textContent = entry.text || '';
+            message.append(label, content);
+            chatHistory.append(message);
+          });
+        } else if (savedThread?.children.length) {
+          chatHistory.replaceChildren(...Array.from(savedThread.children, message => message.cloneNode(true)));
+        }
+        chatHistory.scrollTop = chatHistory.scrollHeight;
+      }
       const composer = $('#agentCompose', ui.dialogContent);
       composer?.addEventListener('submit', event => {
         event.preventDefault();
@@ -884,6 +846,12 @@
     if (ui.dialog.open) ui.dialog.close();
   }
 
+  document.addEventListener('paruu:live-state', event => {
+    state.liveActive = Boolean(event.detail?.active);
+    if (state.liveActive) state.micPermission = 'granted';
+    setState(state.liveActive ? 'listening' : 'muted');
+  });
+
   ui.micToggle.addEventListener('click', startMicrophone);
   ui.musicToggle.addEventListener('click', toggleMusic);
   ui.backgroundMusic.addEventListener('play', renderMusicState);
@@ -919,7 +887,7 @@
   document.addEventListener('visibilitychange', () => {
     // Keep an explicitly enabled mic active in the foreground; stop immediately
     // when the page is backgrounded to avoid silent background capture.
-    if (document.hidden && (state.stream || state.recognizing)) stopMicrophone('muted');
+    if (document.hidden && (state.liveActive || state.stream || state.recognizing)) stopMicrophone('muted');
   });
 
   updateNetworkStatus();

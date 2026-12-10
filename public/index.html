@@ -43,11 +43,33 @@
           <div class="intro-aside"><span class="intro-index">01 <i>—</i> 05</span><p>A quieter way to<br />talk things through.</p></div>
         </section>
 
-        <div class="dashboard-grid">
+        <div class="dashboard-grid paruu-dashboard-grid">
+          <nav class="paruu-side-menu" aria-label="PARUU control menu">
+            <div class="paruu-menu-heading">CONTROL</div>
+            <button class="paruu-menu-button memory" type="button" data-panel="memory"><span class="menu-symbol">◈</span><span>MEMORY</span></button>
+            <button class="paruu-menu-button skills" type="button" data-panel="skills"><span class="menu-symbol">⌘</span><span>SKILLS</span></button>
+            <button class="paruu-menu-button character" type="button" data-panel="character"><span class="menu-symbol">◇</span><span>CHARACTER</span></button>
+            <button class="paruu-menu-button settings" type="button" data-panel="settings"><span class="menu-symbol">⚙</span><span>SETTINGS</span></button>
+            <div class="paruu-menu-foot"><i></i> PARUU / ONLINE</div>
+          </nav>
           <section class="assistant-column" aria-label="PARUU voice dashboard">
             <div class="visualizer-panel">
               <div class="visualizer-meta"><span><i class="tiny-ring"></i> PARUU / CORE</span><span class="signal-code" id="visualizerMode">STANDBY</span></div>
               <div class="orb-stage" id="orbStage" data-state="idle" aria-label="Assistant is idle">
+                <div class="paruu-holo-avatar" aria-hidden="true">
+                  <div class="holo-aura"></div>
+                  <div class="holo-hair"></div>
+                  <div class="holo-face">
+                    <span class="holo-eye eye-left"></span>
+                    <span class="holo-eye eye-right"></span>
+                    <span class="holo-nose"></span>
+                    <span class="holo-lips"></span>
+                  </div>
+                  <div class="holo-neck"></div>
+                  <div class="holo-shoulders"></div>
+                  <div class="holo-scan"></div>
+                  <div class="holo-caption">P A R U U</div>
+                </div>
                 <div class="orbit orbit-outer" aria-hidden="true"><span class="orbit-marker marker-a"></span><span class="orbit-marker marker-b"></span><span class="orbit-marker marker-c"></span></div>
                 <div class="orbit orbit-middle" aria-hidden="true"><span class="orbit-dash"></span></div>
                 <div class="orbit orbit-inner" aria-hidden="true"></div>
@@ -123,5 +145,6 @@
       <div class="toast" id="toast" role="status" aria-live="polite"></div>
     </div>
   <script src="live.js"></script>
+  <script src="/paruu-hub.js"></script>
 </body>
 </html>

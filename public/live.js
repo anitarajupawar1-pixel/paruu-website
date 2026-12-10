@@ -11,7 +11,7 @@
   const SYSTEM = "You are PARUU, a Hindi-first personal AI assistant. You are female, so refer to yourself with feminine Hindi forms (main kar rahi hoon). Talk like a natural phone call in the user's language (Hindi or Hinglish). " + STYLES[STYLE] + " Never claim an action happened unless it really did.";
   const base = () => String(window.PARUU_CONFIG?.agentApiBase || '').replace(/\/$/, '');
   const WS = 'wss://generativelanguage.googleapis.com/ws/google.ai.generativelanguage.v1beta.GenerativeService.BidiGenerateContentConstrained?access_token=';
-  let ws, micCtx, outCtx, stream, proc, srcNode, nextTime = 0, playing = [], active = false, ready = false, you = '', bot = '', last = '';
+  let ws, micCtx, outCtx, stream, proc, srcNode, nextTime = 0, playing = [], active = false, ready = false, you = '', bot = '', last = '', youId = '', botId = '';
 
   const css = document.createElement('style');
   css.textContent = `#liveWrap{position:fixed;right:14px;bottom:calc(112px + env(safe-area-inset-bottom,0px));z-index:60;display:flex;flex-direction:column;align-items:flex-end;gap:8px;max-width:calc(100vw - 28px)}
@@ -26,11 +26,70 @@
   document.body.appendChild(wrap);
   const $ = id => document.getElementById(id);
   const st = t => { $('liveLog').hidden = false; $('liveSt').textContent = t; };
+  const publishState = active => document.dispatchEvent(new CustomEvent('paruu:live-state', {
+    detail: { active: Boolean(active) }
+  }));
   function tr(who, text) {
-    if (last !== who) { if (who === 'you') you = ''; else bot = ''; last = who; }
-    if (who === 'you') you += text; else bot += text;
-    $('liveYou').textContent = you ? 'Aap: ' + you : '';
-    $('liveBot').textContent = bot ? 'PARUU: ' + bot : '';
+    if (last !== who) {
+      if (who === 'you') {
+        resetBotReveal();
+        you = ''; youId = 'live-user-' + Date.now() + '-' + Math.random().toString(36).slice(2);
+      } else {
+        bot = ''; botId = 'live-bot-' + Date.now() + '-' + Math.random().toString(36).slice(2);
+      }
+      last = who;
+    }
+    if (who === 'you') {
+      you += text;
+      $('liveYou').textContent = you ? 'Aap: ' + you : '';
+      document.dispatchEvent(new CustomEvent('paruu:chat-live', {
+        detail: { role: 'user', text: you, id: youId }
+      }));
+    } else {
+      bot += text;
+      queueBotText(text);
+    }
+  }
+
+  let botTargetText = '';
+  let botShownChars = 0;
+  let botRevealTimer = null;
+  let botAudioStartedAt = 0;
+  let botAudioEndsAt = 0;
+
+  function resetBotReveal() {
+    if (botRevealTimer) clearInterval(botRevealTimer);
+    botRevealTimer = null;
+    botTargetText = '';
+    botShownChars = 0;
+    botAudioStartedAt = 0;
+    botAudioEndsAt = 0;
+  }
+
+  function queueBotText(text) {
+    botTargetText += String(text || '');
+    if (!botTargetText) return;
+    if (!botId) botId = 'live-bot-' + Date.now() + '-' + Math.random().toString(36).slice(2);
+    if (!botAudioStartedAt && outCtx) botAudioStartedAt = outCtx.currentTime;
+    if (botRevealTimer) return;
+    botRevealTimer = setInterval(() => {
+      if (!outCtx || !botTargetText) return;
+      const duration = Math.max(0.5, botAudioEndsAt - botAudioStartedAt);
+      const elapsed = Math.max(0, outCtx.currentTime - botAudioStartedAt);
+      const progress = Math.min(1, elapsed / duration);
+      const wanted = Math.min(botTargetText.length, Math.ceil(botTargetText.length * progress));
+      if (wanted <= botShownChars) return;
+      botShownChars = wanted;
+      bot = botTargetText.slice(0, botShownChars);
+      $('liveBot').textContent = bot ? 'PARUU: ' + bot : '';
+      document.dispatchEvent(new CustomEvent('paruu:chat-live', {
+        detail: { role: 'assistant', text: bot, id: botId }
+      }));
+      if (botShownChars >= botTargetText.length) {
+        clearInterval(botRevealTimer);
+        botRevealTimer = null;
+      }
+    }, 60);
   }
 
   function toPcm16(f32, inRate) {
@@ -57,6 +116,8 @@
     const buf = outCtx.createBuffer(1, n, rate); buf.copyToChannel(f, 0);
     const src = outCtx.createBufferSource(); src.buffer = buf; src.connect(outCtx.destination);
     const t = Math.max(outCtx.currentTime + 0.05, nextTime); src.start(t); nextTime = t + buf.duration;
+    if (!botAudioStartedAt) botAudioStartedAt = t;
+    botAudioEndsAt = nextTime;
     playing.push(src); src.onended = () => { playing = playing.filter(x => x !== src); };
   }
   function stopPlayback() { playing.forEach(s => { try { s.stop(); } catch (_) {} }); playing = []; nextTime = 0; }
@@ -90,12 +151,26 @@
     sock.onmessage = async e => {
       if (sock !== ws) return;
       let m; try { m = JSON.parse(typeof e.data === 'string' ? e.data : await e.data.text()); } catch (_) { return; }
-      if (m.setupComplete) { ready = true; st('Sun rahi hoon… boliye'); startMic(); return; }
+      if (m.setupComplete) { ready = true; publishState(true); st('Sun rahi hoon… boliye'); startMic(); return; }
       const sc = m.serverContent; if (!sc) return;
       if (sc.interrupted) stopPlayback();
       for (const p of sc.modelTurn?.parts || []) if (p.inlineData?.data) play(p.inlineData.data, p.inlineData.mimeType);
       if (sc.inputTranscription?.text) tr('you', sc.inputTranscription.text);
       if (sc.outputTranscription?.text) tr('bot', sc.outputTranscription.text);
+
+      if (sc.turnComplete) {
+        if (you.trim()) {
+          document.dispatchEvent(new CustomEvent('paruu:chat-message', {
+            detail: { role: 'user', text: you.trim(), id: youId }
+          }));
+        }
+        if (bot.trim()) {
+          document.dispatchEvent(new CustomEvent('paruu:chat-message', {
+            detail: { role: 'assistant', text: bot.trim(), id: botId }
+          }));
+        }
+        you = bot = last = youId = botId = '';
+      }
     };
     sock.onclose = async ev => {
       if (sock !== ws || !active) return;
@@ -105,6 +180,7 @@
   }
   function stop(msg) {
     active = false; ready = false;
+    publishState(false);
     try { ws && ws.close(); } catch (_) {}
     try { if (proc) { proc.onaudioprocess = null; proc.disconnect(); } if (srcNode) srcNode.disconnect(); } catch (_) {}
     proc = srcNode = null;
@@ -133,7 +209,7 @@
     start();
   });
 
-  const SPEAK_RE = /Start speaking|Stop listening/i;
+  const SPEAK_RE = /Start speaking|Stop listening|Start .* voice input/i;
   const speakBtn = el => { const b = el && el.closest && el.closest('button'); return b && SPEAK_RE.test(b.textContent) ? b : null; };
   function setLabels(on) {
     document.querySelectorAll('button').forEach(b => {
@@ -148,6 +224,16 @@
     setLabels(true);
     start();
   }
+  document.addEventListener('paruu:live-stop', () => {
+    if (active) stop('Band kar diya.');
+  });
+  document.addEventListener('visibilitychange', () => {
+    if (document.hidden && active) stop('Background mein mic band kar diya.');
+  });
+  window.addEventListener('pagehide', () => {
+    if (active) stop('Page band hone par mic band kar diya.');
+  });
+
   document.addEventListener('click', e => {
     if (!speakBtn(e.target)) return;
     e.preventDefault(); e.stopImmediatePropagation(); toggle();
@@ -172,3 +258,8 @@
   }
   fixCards(); setInterval(fixCards, 30000);
 })();
+
+/* Keep Live Voice transcripts in History, not in a floating popup */
+const liveLogStyle = document.createElement('style');
+liveLogStyle.textContent = '#liveLog { display: none !important; }';
+document.head.appendChild(liveLogStyle);
