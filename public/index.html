@@ -76,6 +76,7 @@
       const dot = document.getElementById('avatarStatusDot');
       let state = 'speaking';
       let level = 0.35;
+      let personaName = localStorage.getItem('paruu.personaName') || 'love';
       const dust = Array.from({ length: 100 }, (_, i) => ({ x: (i * 73) % 590, y: (i * 137) % 600, r: (i % 3) * .35 + .25, v: .1 + (i % 4) * .035 }));
       function draw(t) {
         const w = canvas.width, h = canvas.height;
@@ -120,7 +121,8 @@
         dust.forEach(p => { p.y -= p.v; if (p.y < 20) p.y = h-20; ctx.fillStyle = `rgba(125,240,250,${.12 + (p.y/h)*.35})`; ctx.beginPath(); ctx.arc(p.x, p.y, p.r, 0, Math.PI*2); ctx.fill(); });
         requestAnimationFrame(draw);
       }
-      window.setParuuHudState = next => { state = next; status.textContent = next === 'thinking' ? 'thinking...' : next === 'listening' ? 'love is listening' : 'love is speaking'; dot.className = next; };
+      window.setParuuHudState = next => { state = next; status.textContent = next === 'thinking' ? 'thinking...' : next === 'listening' ? `${personaName} is listening` : `${personaName} is speaking`; dot.className = next; };
+      window.setParuuHudPersonaName = name => { personaName = String(name || 'love').trim() || 'love'; window.setParuuHudState(state); };
       window.setParuuHudLevel = value => { level = Math.max(0, Math.min(1, Number(value)||0)); canvas.style.filter = `brightness(${1 + level*.25})`; };
       requestAnimationFrame(draw);
     })();
