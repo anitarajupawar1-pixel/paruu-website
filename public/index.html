@@ -96,9 +96,26 @@
           ctx.fillStyle = i % 11 === 0 ? `rgba(230,255,255,${alpha})` : `rgba(56,225,242,${alpha})`;
           ctx.fillRect(x, y, 1 + (i%4)*.45, 1 + (i%3)*.35);
         }
-        ctx.lineWidth = 2; ctx.strokeStyle = 'rgba(221,255,255,.55)'; ctx.shadowBlur = 16; ctx.shadowColor = '#38e1f2';
-        ctx.beginPath(); ctx.ellipse(w*.52, h*.37, 50*breathe, 74*breathe, -.12, 0, Math.PI*2); ctx.stroke();
-        ctx.beginPath(); ctx.moveTo(w*.48,h*.46); ctx.quadraticCurveTo(w*.41,h*.58,w*.30,h*.72); ctx.quadraticCurveTo(w*.52,h*.65,w*.73,h*.78); ctx.quadraticCurveTo(w*.69,h*.58,w*.59,h*.49); ctx.stroke();
+        ctx.lineWidth = 2; ctx.strokeStyle = 'rgba(221,255,255,.58)'; ctx.shadowBlur = 16; ctx.shadowColor = '#38e1f2';
+        // Three-quarter female face with a soft hologram contour.
+        ctx.beginPath(); ctx.ellipse(w*.53, h*.36, 48*breathe, 70*breathe, -.12, 0, Math.PI*2); ctx.stroke();
+        ctx.lineWidth = 1.2; ctx.strokeStyle = 'rgba(230,255,255,.72)';
+        ctx.beginPath(); ctx.moveTo(w*.48,h*.35); ctx.quadraticCurveTo(w*.54,h*.38,w*.57,h*.36); ctx.moveTo(w*.57,h*.40); ctx.quadraticCurveTo(w*.60,h*.43,w*.57,h*.45); ctx.moveTo(w*.49,h*.48); ctx.quadraticCurveTo(w*.54,h*.51,w*.59,h*.48); ctx.stroke();
+        // Long hair flowing over the shoulder in luminous strands.
+        for (let strand = 0; strand < 34; strand++) {
+          const x = w*.50 - strand*2.7;
+          const sway = Math.sin(t*.0008 + strand*.31)*9;
+          ctx.strokeStyle = strand % 5 === 0 ? 'rgba(230,255,255,.65)' : 'rgba(56,225,242,.34)';
+          ctx.lineWidth = strand % 5 === 0 ? 1.6 : .75;
+          ctx.beginPath();
+          ctx.moveTo(x, h*.12 + strand*2.1);
+          ctx.bezierCurveTo(x-42+sway,h*.28, x-18-sway,h*.47, x-105+sway,h*.70);
+          ctx.bezierCurveTo(x-132+sway,h*.77, x-128,h*.85, x-72,h*.90);
+          ctx.stroke();
+        }
+        // Neck and shoulders.
+        ctx.lineWidth = 2; ctx.strokeStyle = 'rgba(221,255,255,.52)';
+        ctx.beginPath(); ctx.moveTo(w*.49,h*.47); ctx.quadraticCurveTo(w*.47,h*.57,w*.40,h*.63); ctx.quadraticCurveTo(w*.24,h*.72,w*.16,h*.88); ctx.moveTo(w*.59,h*.48); ctx.quadraticCurveTo(w*.60,h*.57,w*.66,h*.64); ctx.quadraticCurveTo(w*.79,h*.72,w*.84,h*.90); ctx.stroke();
         ctx.shadowBlur = 0; ctx.globalCompositeOperation = 'source-over';
         dust.forEach(p => { p.y -= p.v; if (p.y < 20) p.y = h-20; ctx.fillStyle = `rgba(125,240,250,${.12 + (p.y/h)*.35})`; ctx.beginPath(); ctx.arc(p.x, p.y, p.r, 0, Math.PI*2); ctx.fill(); });
         requestAnimationFrame(draw);
