@@ -94,6 +94,7 @@
         ? 'Microphone input is measured locally. Browser speech-to-text is unavailable or inactive.'
         : copy.sub;
     ui.stateDot.className = `state-dot ${next === 'error' ? 'is-error' : ''}`;
+    window.setParuuHudState?.(next);
     const micActive = Boolean(state.stream || state.recognizing);
     ui.micToggle.setAttribute('aria-pressed', String(micActive));
     ui.micButtonText.textContent = micActive ? 'Stop listening' : 'Start speaking';
@@ -885,6 +886,22 @@
   }
 
   ui.micToggle.addEventListener('click', startMicrophone);
+  document.querySelectorAll('[data-node]').forEach(button => button.addEventListener('click', () => {
+    const node = button.dataset.node;
+    window.onNodeTap?.(node);
+    showToast(`${node[0].toUpperCase()}${node.slice(1)} module selected.`);
+  }));
+  document.querySelectorAll('[data-mode]').forEach(button => button.addEventListener('click', () => {
+    document.querySelectorAll('[data-mode]').forEach(item => item.classList.toggle('is-active', item === button));
+    window.onModeChange?.(button.dataset.mode);
+    showToast(`${button.dataset.mode} mode active.`);
+  }));
+  $('#terminateButton')?.addEventListener('click', () => {
+    stopMicrophone('muted');
+    window.onTerminate?.();
+    window.setParuuHudState?.('idle');
+    showToast('PARUU session terminated.');
+  });
   ui.musicToggle.addEventListener('click', toggleMusic);
   ui.backgroundMusic.addEventListener('play', renderMusicState);
   ui.backgroundMusic.addEventListener('pause', renderMusicState);

@@ -1,127 +1,112 @@
 <!doctype html>
 <html lang="en">
-  <head>
-    <meta charset="UTF-8" />
-    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
-    <meta name="theme-color" content="#071112" />
-    <meta name="description" content="PARUU — a calm, voice-first personal AI dashboard." />
-    <title>PARUU — Personal AI</title>
-    <link rel="icon" href="/paruu-mark.svg" type="image/svg+xml" />
-    <link rel="stylesheet" href="/styles.css" />
-    <script src="/config.js"></script>
-    <script src="/app.js" defer></script>
-  </head>
-  <body>
-    <div class="app-shell">
-      <header class="topbar">
-        <a class="brand" href="#home" aria-label="PARUU home">
-          <span class="brand-mark" aria-hidden="true">
-            <img src="/paruu-mark.svg" alt="" />
-          </span>
-          <span class="brand-copy"><strong>PARUU</strong><small>PERSONAL AI</small></span>
-        </a>
-        <div class="topbar-center"><span class="topbar-kicker">VOICE-FIRST COMPANION</span><span class="topbar-divider"></span><span class="session-label">SESSION <b id="sessionTimer">00:00</b></span></div>
-        <div class="topbar-actions">
-          <button class="music-toggle" id="musicToggle" type="button" aria-pressed="false" aria-label="Start PARUU ambience">
-            <span class="music-toggle-icon" aria-hidden="true"><span></span><span></span><span></span></span>
-            <span id="musicToggleText">Ambience off</span>
-          </button>
-          <div class="connection-pill" id="connectionPill" aria-live="polite">
-            <span class="status-dot dot-warn" id="connectionDot"></span>
-            <span id="connectionLabel">AI link unavailable</span>
-            <span class="pill-chevron" aria-hidden="true">⌄</span>
-          </div>
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+  <meta name="theme-color" content="#04070D" />
+  <meta name="description" content="PARUU — a personal Gemini AI agent with an ElevenLabs voice." />
+  <title>PARUU — Personal AI</title>
+  <link rel="icon" href="/paruu-mark.svg" type="image/svg+xml" />
+  <link rel="stylesheet" href="/styles.css" />
+  <script src="/config.js"></script>
+  <script src="/app.js" defer></script>
+</head>
+<body>
+  <div class="app-shell">
+    <main class="hud-stage" id="home" aria-label="PARUU AI agent dashboard">
+      <div class="hud-top-rule" aria-hidden="true"></div>
+      <div class="hud-controls">
+        <div class="mode-toggle" role="group" aria-label="Assistant mode">
+          <button class="mode-button is-active" data-mode="new" type="button">• new</button>
+          <button class="mode-button" data-mode="classic" type="button">• classic</button>
         </div>
-      </header>
+        <button class="hud-settings" data-panel="settings" type="button" aria-label="Open settings">⬡</button>
+      </div>
 
-      <main id="home" class="main-content">
-        <section class="intro-row" aria-labelledby="pageTitle">
-          <div>
-            <p class="eyebrow"><span class="eyebrow-line"></span> YOUR PERSONAL SPACE</p>
-            <h1 id="pageTitle">Here, when<br class="mobile-break" /> you’re <em>ready.</em></h1>
-          </div>
-          <div class="intro-aside"><span class="intro-index">01 <i>—</i> 05</span><p>A quieter way to<br />talk things through.</p></div>
+      <section class="hud-workspace">
+        <div class="node-column" aria-label="PARUU agent modules">
+          <button class="agent-node node-memory" data-node="memory" type="button"><span class="node-icon">◉</span><strong>MEMORY</strong><i></i></button>
+          <button class="agent-node node-skills" data-node="skills" type="button"><span class="node-icon">▣</span><strong>SKILLS</strong><i></i></button>
+          <button class="agent-node node-character" data-node="character" type="button"><span class="node-icon">♡</span><strong>CHARACTER</strong><i></i></button>
+          <button class="agent-node node-setting" data-node="setting" type="button"><span class="node-icon">⚙</span><strong>SETTING</strong><i></i></button>
+        </div>
+        <svg class="connector-bus" viewBox="0 0 210 220" preserveAspectRatio="none" aria-hidden="true">
+          <path class="connector connector-memory" d="M0 24H52L94 100H210" />
+          <path class="connector connector-skills" d="M0 84H52L70 108H210" />
+          <path class="connector connector-character" d="M0 144H52L70 120H210" />
+          <path class="connector connector-setting" d="M0 204H52L94 128H210" />
+          <circle class="connector-dot dot-memory" cx="94" cy="100" r="2.6" />
+          <circle class="connector-dot dot-skills" cx="70" cy="108" r="2.6" />
+          <circle class="connector-dot dot-character" cx="70" cy="120" r="2.6" />
+          <circle class="connector-dot dot-setting" cx="94" cy="128" r="2.6" />
+        </svg>
+
+        <section class="avatar-panel" aria-label="PARUU hologram agent">
+          <div class="avatar-frame-glow" aria-hidden="true"></div>
+          <canvas id="avatarCanvas" width="590" height="600" aria-label="Animated PARUU hologram"></canvas>
+          <div class="avatar-status"><i id="avatarStatusDot"></i><span id="avatarStatus">love is speaking</span></div>
+          <button class="terminate-button" id="terminateButton" type="button">TERMINATE</button>
+          <button class="hud-mic" id="micToggle" type="button" aria-pressed="false" aria-label="Start microphone"><span aria-hidden="true">♩</span><span id="micButtonText" class="sr-only">Start speaking</span></button>
         </section>
+      </section>
 
-        <div class="dashboard-grid">
-          <section class="assistant-column" aria-label="PARUU voice dashboard">
-            <div class="visualizer-panel">
-              <div class="visualizer-meta"><span><i class="tiny-ring"></i> PARUU / CORE</span><span class="signal-code" id="visualizerMode">STANDBY</span></div>
-              <div class="orb-stage" id="orbStage" data-state="idle" aria-label="Assistant is idle">
-                <div class="orbit orbit-outer" aria-hidden="true"><span class="orbit-marker marker-a"></span><span class="orbit-marker marker-b"></span><span class="orbit-marker marker-c"></span></div>
-                <div class="orbit orbit-middle" aria-hidden="true"><span class="orbit-dash"></span></div>
-                <div class="orbit orbit-inner" aria-hidden="true"></div>
-                <div class="orb-halo" aria-hidden="true"></div>
-                <div class="orb-core" aria-hidden="true"><span class="orb-glint"></span><span class="orb-vein vein-one"></span><span class="orb-vein vein-two"></span></div>
-                <div class="orb-crosshair crosshair-top" aria-hidden="true"></div><div class="orb-crosshair crosshair-bottom" aria-hidden="true"></div>
-                <span class="stage-label stage-left">MIC<br />INPUT</span><span class="stage-label stage-right">AI<br />NOT LINKED</span>
-              </div>
-              <div class="visualizer-footer"><span class="footer-coord">CAPTURE · OPT-IN</span><span class="footer-state" role="status" aria-live="polite"><i id="stateDot" class="state-dot"></i><span id="stateLabel">IDLE</span></span><span class="footer-coord footer-right">AI · NOT LINKED</span></div>
-            </div>
+      <footer class="hud-brand"><span class="brand-spark">✦</span><strong>PARUU AI</strong><b></b><span>paruu.ai</span></footer>
 
-            <div class="listen-row">
-              <div class="listen-copy"><span class="section-overline">YOUR ASSISTANT</span><h2 id="assistantHeadline">Ready when you are.</h2><p id="assistantSubline">Grok and the Android voice service aren’t connected to this dashboard.</p></div>
-              <button class="listen-button" id="micToggle" type="button" aria-pressed="false"><span class="mic-button-icon" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M12 15a3.5 3.5 0 0 0 3.5-3.5v-5a3.5 3.5 0 0 0-7 0v5A3.5 3.5 0 0 0 12 15Z"/><path d="M5.5 11.5a6.5 6.5 0 0 0 13 0M12 18v3m-3.5 0h7"/></svg></span><span id="micButtonText">Start speaking</span></button>
-            </div>
-            <p class="privacy-note" id="privacyNote"><span class="privacy-lock" aria-hidden="true">◈</span> Microphone off. No audio is being captured or sent.</p>
+      <section class="hud-support" aria-hidden="true">
+        <div id="orbStage" data-state="idle"><span id="stateLabel">IDLE</span><span id="visualizerMode">TEXT READY</span><span id="stateDot"></span><span id="assistantHeadline">Ready</span><span id="assistantSubline">Gemini ready</span></div>
+        <button id="musicToggle" type="button"><span id="musicToggleText">Ambience off</span></button>
+        <p id="privacyNote"></p><div id="waveform"></div><span id="waveformBadge"></span><span id="waveformDescription"></span>
+        <span id="deviceMicValue">Off</span><span id="networkValue">Online</span><span id="batteryValue">—</span><span id="connectionDot"></span><span id="connectionLabel">Gemini</span>
+        <span id="sessionTimer">00:00</span><span id="sessionTimerSide">00:00</span><section id="conversationCard"></section>
+      </section>
+    </main>
 
-            <section class="waveform-card" aria-label="Microphone input level">
-              <div class="waveform-heading"><div><span class="section-overline">INPUT SIGNAL</span><h3>Live waveform</h3></div><span class="signal-badge" id="waveformBadge"><i></i> WAITING</span></div>
-              <div class="waveform" id="waveform" aria-hidden="true"></div>
-              <div class="waveform-scale"><span>QUIET</span><span id="waveformDescription">No microphone data</span><span>INPUT</span></div>
-            </section>
+    <dialog class="control-dialog" id="controlDialog" aria-labelledby="dialogTitle">
+      <div class="dialog-panel"><div class="dialog-topline"><span class="dialog-kicker">PARUU / CONTROL ROOM</span><button class="dialog-close" id="closeDialog" type="button" aria-label="Close panel">×</button></div><div id="dialogContent"></div></div>
+    </dialog>
+    <audio id="backgroundMusic" loop preload="metadata" aria-label="PARUU background instrumental music"><source src="/assets/paruu-background.mp3" type="audio/mpeg" /></audio>
+    <div class="toast" id="toast" role="status" aria-live="polite"></div>
+  </div>
 
-            <section class="conversation-card" id="conversationCard" aria-labelledby="conversationHeading">
-              <div class="conversation-head"><div><span class="section-overline">YOUR SPACE</span><h3 id="conversationHeading">Recent conversation</h3></div><button type="button" class="text-button" data-panel="conversation">Open messages <span aria-hidden="true">↗</span></button></div>
-              <div class="conversation-empty"><span class="empty-orbit" aria-hidden="true"><i></i></span><div><strong>No conversation yet</strong><p>Your exchanges will appear here when an AI service is connected.</p></div></div>
-            </section>
-          </section>
-
-          <aside class="side-column" aria-label="Assistant connections and system information">
-            <section class="side-card connection-card">
-              <div class="card-heading"><div><span class="section-overline">SERVICE LINKS</span><h3>Connections</h3></div><span class="heading-icon" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M8.5 15.5 6 18a4 4 0 0 1-5.7-5.7l4-4A4 4 0 0 1 10 8m5.5.5L18 6a4 4 0 1 1 5.7 5.7l-4 4A4 4 0 0 1 14 16m-6 0 8-8"/></svg></span></div>
-              <div class="service-row"><span class="service-icon grok-icon" aria-hidden="true">G</span><span class="service-info"><strong>OpenAI intelligence</strong><small>Response service</small></span><span class="service-status"><i class="status-dot dot-muted"></i>Not linked</span></div>
-              <div class="service-row"><span class="service-icon voice-icon" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M12 3v18m-4-9h8M5 7v10m14-10v10"/></svg></span><span class="service-info"><strong>Voice provider</strong><small>Speech recognition &amp; voice</small></span><span class="service-status" id="voiceProviderStatus"><i class="status-dot dot-muted"></i><span>Not linked</span></span></div>
-              <div class="connection-footnote"><span class="footnote-mark">i</span><span>This web dashboard is separate from the Android project. No API credentials or provider settings have been supplied here.</span></div>
-            </section>
-
-            <section class="side-card system-card">
-              <div class="card-heading"><div><span class="section-overline">DEVICE SNAPSHOT</span><h3>System status</h3></div><span class="live-caption"><i class="live-dot"></i> BROWSER</span></div>
-              <div class="metric-row"><span class="metric-icon" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M4 6h16v12H4zM8 21h8M12 18v3"/><path d="m9 12 2 2 4-4"/></svg></span><span class="metric-name">Network</span><strong class="metric-value" id="networkValue">Checking</strong></div>
-              <div class="metric-row"><span class="metric-icon" aria-hidden="true"><svg viewBox="0 0 24 24"><rect x="6" y="3" width="12" height="18" rx="2"/><path d="M10 18h4"/></svg></span><span class="metric-name">Microphone</span><strong class="metric-value" id="deviceMicValue">Off</strong></div>
-              <div class="metric-row"><span class="metric-icon" aria-hidden="true"><svg viewBox="0 0 24 24"><rect x="3" y="7" width="17" height="10" rx="2"/><path d="M22 10v4"/></svg></span><span class="metric-name">Battery</span><strong class="metric-value" id="batteryValue">Unavailable</strong></div>
-              <div class="metric-row"><span class="metric-icon" aria-hidden="true"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="8"/><path d="M4.5 12h15M12 4a12 12 0 0 1 0 16m0-16a12 12 0 0 0 0 16"/></svg></span><span class="metric-name">Runtime</span><strong class="metric-value">Web preview</strong></div>
-              <div class="system-footer"><span>Session time</span><strong id="sessionTimerSide">00:00</strong></div>
-            </section>
-
-            <section class="side-card voice-card">
-              <div class="card-heading"><div><span class="section-overline">SPEECH PROFILE</span><h3>Voice settings</h3></div><span class="voice-wave-icon" aria-hidden="true"><i></i><i></i><i></i><i></i><i></i></span></div>
-              <div class="voice-selection"><span class="voice-avatar" aria-hidden="true"><svg viewBox="0 0 32 32"><circle cx="16" cy="16" r="14"/><path d="M11 14a5 5 0 1 1 10 0v3a5 5 0 0 1-10 0zm-4 2a9 9 0 0 0 18 0m-9 9v3m-5 0h10"/></svg></span><div><strong>Browser speech</strong><small>Hindi input &amp; voice preview</small></div><button class="settings-arrow" data-panel="voice" type="button" aria-label="Open voice settings">↗</button></div>
-              <div class="voice-card-footer"><span>VOICE ENGINE</span><span>BROWSER · DEVICE</span></div>
-            </section>
-
-            <div class="side-quote"><span aria-hidden="true">“</span><p>Make space for<br /><em>the things that matter.</em></p><i class="quote-line"></i></div>
-          </aside>
-        </div>
-        <footer class="page-footer"><span>PARUU <i>·</i> A personal space, still becoming.</span><span>WEB DASHBOARD <i>·</i> 01.0</span></footer>
-      </main>
-
-      <nav class="bottom-nav" aria-label="Main controls">
-        <button type="button" class="nav-item is-active" data-action="home" aria-label="Home" aria-current="page"><span class="nav-icon"><svg viewBox="0 0 24 24"><path d="m3 10 9-7 9 7v10a1 1 0 0 1-1 1h-5v-7H9v7H4a1 1 0 0 1-1-1z"/></svg></span><span>Home</span></button>
-        <button type="button" class="nav-item" data-action="mic" aria-label="Toggle microphone" aria-pressed="false"><span class="nav-icon"><svg viewBox="0 0 24 24"><rect x="9" y="2" width="6" height="13" rx="3"/><path d="M5 10a7 7 0 0 0 14 0m-7 7v5m-4 0h8"/></svg></span><span>Listen</span></button>
-        <button type="button" class="nav-item" data-panel="conversation" aria-label="Conversation"><span class="nav-icon"><svg viewBox="0 0 24 24"><path d="M21 11.5a8.4 8.4 0 0 1-.9 3.8 8.5 8.5 0 0 1-7.6 4.7 8.4 8.4 0 0 1-3.8-.9L3 21l1.9-5.7a8.4 8.4 0 0 1-.9-3.8A8.5 8.5 0 0 1 8.7 4a8.4 8.4 0 0 1 3.8-.9h.5a8.5 8.5 0 0 1 8 8z"/></svg></span><span>Messages</span></button>
-        <button type="button" class="nav-item" data-panel="voice" aria-label="Voice settings"><span class="nav-icon"><svg viewBox="0 0 24 24"><path d="M12 3v18m-4-9h8M5 7v10m14-10v10"/></svg></span><span>Voice</span></button>
-        <button type="button" class="nav-item" data-panel="settings" aria-label="Settings"><span class="nav-icon"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="3"/><path d="m19.4 15 .1.1 1.4 1.1-1.4 2.4-1.7-.6a8 8 0 0 1-1.6.9l-.3 1.8h-2.8l-.3-1.8a8 8 0 0 1-1.6-.9l-1.7.6-1.4-2.4 1.4-1.1a7 7 0 0 1 0-1.9L6.1 12l1.4-2.4 1.7.6a8 8 0 0 1 1.6-.9l.3-1.8h2.8l.3 1.8a8 8 0 0 1 1.6.9l1.7-.6 1.4 2.4-1.4 1.1a7 7 0 0 1-.1 1.9z"/></svg></span><span>Settings</span></button>
-      </nav>
-
-      <dialog class="control-dialog" id="controlDialog" aria-labelledby="dialogTitle">
-        <div class="dialog-panel"><div class="dialog-topline"><span class="section-overline">PARUU / CONTROL ROOM</span><button class="dialog-close" id="closeDialog" type="button" aria-label="Close panel">×</button></div><div id="dialogContent"></div></div>
-      </dialog>
-      <audio id="backgroundMusic" loop preload="metadata" aria-label="PARUU background instrumental music">
-        <source src="/assets/paruu-background.mp3" type="audio/mpeg" />
-      </audio>
-      <div class="toast" id="toast" role="status" aria-live="polite"></div>
-    </div>
-  <script src="live.js"></script>
+  <script>
+    (() => {
+      const canvas = document.getElementById('avatarCanvas');
+      const ctx = canvas.getContext('2d');
+      const status = document.getElementById('avatarStatus');
+      const dot = document.getElementById('avatarStatusDot');
+      let state = 'speaking';
+      let level = 0.35;
+      const dust = Array.from({ length: 100 }, (_, i) => ({ x: (i * 73) % 590, y: (i * 137) % 600, r: (i % 3) * .35 + .25, v: .1 + (i % 4) * .035 }));
+      function draw(t) {
+        const w = canvas.width, h = canvas.height;
+        ctx.clearRect(0, 0, w, h);
+        const glow = ctx.createRadialGradient(w*.52,h*.45,16,w*.52,h*.48,260);
+        glow.addColorStop(0, 'rgba(56,225,242,.23)'); glow.addColorStop(.55, 'rgba(10,90,110,.12)'); glow.addColorStop(1, 'rgba(4,7,13,0)');
+        ctx.fillStyle = glow; ctx.fillRect(0,0,w,h);
+        ctx.globalCompositeOperation = 'lighter';
+        const breathe = 1 + Math.sin(t / 2100) * .012;
+        for (let i = 0; i < 900; i++) {
+          const a = i * 2.399 + t * .00012;
+          const band = (i % 100) / 100;
+          const y = h*.15 + band*h*.56 + Math.sin(a*1.7 + t*.0004) * (5 + band*8);
+          const face = Math.exp(-((y-h*.36)**2)/(h*.2*h*.2));
+          const cx = w*.52 + Math.sin(a + y*.009) * (50 + band*45) + (band-.5)*70;
+          const x = cx + Math.cos(a*1.3) * (22 + face*18);
+          const alpha = .08 + face*.25 + (i%7===0?.32:0);
+          ctx.fillStyle = i % 11 === 0 ? `rgba(230,255,255,${alpha})` : `rgba(56,225,242,${alpha})`;
+          ctx.fillRect(x, y, 1 + (i%4)*.45, 1 + (i%3)*.35);
+        }
+        ctx.lineWidth = 2; ctx.strokeStyle = 'rgba(221,255,255,.55)'; ctx.shadowBlur = 16; ctx.shadowColor = '#38e1f2';
+        ctx.beginPath(); ctx.ellipse(w*.52, h*.37, 50*breathe, 74*breathe, -.12, 0, Math.PI*2); ctx.stroke();
+        ctx.beginPath(); ctx.moveTo(w*.48,h*.46); ctx.quadraticCurveTo(w*.41,h*.58,w*.30,h*.72); ctx.quadraticCurveTo(w*.52,h*.65,w*.73,h*.78); ctx.quadraticCurveTo(w*.69,h*.58,w*.59,h*.49); ctx.stroke();
+        ctx.shadowBlur = 0; ctx.globalCompositeOperation = 'source-over';
+        dust.forEach(p => { p.y -= p.v; if (p.y < 20) p.y = h-20; ctx.fillStyle = `rgba(125,240,250,${.12 + (p.y/h)*.35})`; ctx.beginPath(); ctx.arc(p.x, p.y, p.r, 0, Math.PI*2); ctx.fill(); });
+        requestAnimationFrame(draw);
+      }
+      window.setParuuHudState = next => { state = next; status.textContent = next === 'thinking' ? 'thinking...' : next === 'listening' ? 'love is listening' : 'love is speaking'; dot.className = next; };
+      window.setParuuHudLevel = value => { level = Math.max(0, Math.min(1, Number(value)||0)); canvas.style.filter = `brightness(${1 + level*.25})`; };
+      requestAnimationFrame(draw);
+    })();
+  </script>
 </body>
 </html>
