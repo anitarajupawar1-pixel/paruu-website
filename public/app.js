@@ -1,7 +1,7 @@
 (() => {
   'use strict';
 
-  const APP_VERSION = '1.0.0';
+  const APP_VERSION = String(window.PARUU_CONFIG?.appVersion || '1.0.0');
   const RELEASES_API = 'https://paruu-update.anitarajupawar1.workers.dev/api/update';
   const AGENT_API_BASE = String(window.PARUU_CONFIG?.agentApiBase || '').replace(/\/$/, '');
 

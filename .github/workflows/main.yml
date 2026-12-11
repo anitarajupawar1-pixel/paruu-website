@@ -1,9 +1,16 @@
-name: Build Paruu APK
+name: Build and publish PARUU APK
 
 on:
   push:
     branches: [main]
   workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency:
+  group: paruu-apk-${{ github.ref }}
+  cancel-in-progress: false
 
 jobs:
   build:
@@ -24,14 +31,15 @@ jobs:
           distribution: temurin
           java-version: 21
 
-      - name: Restore Paruu signing key
-        env:
-          KEYSTORE_BASE64: ${{ secrets.PARUU_KEYSTORE_BASE64 }}
+      - name: Restore the existing app signing key
         run: |
-          test -n "$KEYSTORE_BASE64"
+          test -s debug.keystore
           mkdir -p ~/.android
-          printf '%s' "$KEYSTORE_BASE64" | base64 --decode > ~/.android/debug.keystore
-          keytool -list -keystore ~/.android/debug.keystore -storepass android
+          cp debug.keystore ~/.android/debug.keystore
+          keytool -list -v -keystore ~/.android/debug.keystore -storepass android -alias androiddebugkey | grep -E 'Alias name:|SHA256:'
+          EXPECTED_KEY='A4:21:79:88:F2:8C:30:7F:95:A2:91:A1:6B:26:02:BC:71:AE:BE:10:01:0E:8A:25:58:0B:A4:ED:6D:AC:03:6E'
+          ACTUAL_KEY="$(keytool -list -v -keystore ~/.android/debug.keystore -storepass android -alias androiddebugkey | awk '/SHA256:/{print $2; exit}')"
+          test "$ACTUAL_KEY" = "$EXPECTED_KEY"
 
       - name: Install dependencies
         run: npm ci
@@ -39,40 +47,95 @@ jobs:
       - name: Sync Capacitor Android
         run: npx cap sync android
 
-      - name: Add Android permissions
+      - name: Add Android voice permissions
         run: |
-          sed -i 's#</manifest>#<uses-permission android:name="android.permission.RECORD_AUDIO" /><queries><intent><action android:name="android.speech.RecognitionService" /></intent><intent><action android:name="android.intent.action.TTS_SERVICE" /></intent></queries></manifest>#' android/app/src/main/AndroidManifest.xml
+          python3 - <<'PY'
+          from pathlib import Path
 
-      - name: Set executable permission
+          manifest = Path('android/app/src/main/AndroidManifest.xml')
+          xml = manifest.read_text()
+          if 'android.permission.RECORD_AUDIO' not in xml:
+              xml = xml.replace('</manifest>', '    <uses-permission android:name="android.permission.RECORD_AUDIO" />\n</manifest>')
+          if '<queries>' not in xml:
+              queries = '''    <queries>
+                  <intent><action android:name="android.speech.RecognitionService" /></intent>
+                  <intent><action android:name="android.intent.action.TTS_SERVICE" /></intent>
+              </queries>
+          '''
+              xml = xml.replace('</manifest>', queries + '</manifest>')
+          manifest.write_text(xml)
+          PY
+
+      - name: Stamp the app and Android update version
+        run: |
+          export PARUU_VERSION_NAME="1.0.${GITHUB_RUN_NUMBER}"
+          export PARUU_VERSION_CODE="$((100 + GITHUB_RUN_NUMBER))"
+          {
+            echo "PARUU_VERSION_NAME=$PARUU_VERSION_NAME"
+            echo "PARUU_VERSION_CODE=$PARUU_VERSION_CODE"
+          } >> "$GITHUB_ENV"
+          python3 - <<'PY'
+          import os
+          import re
+          from pathlib import Path
+
+          path = Path('public/config.js')
+          source = path.read_text()
+          updated, count = re.subn(r"appVersion: '[0-9]+[.][0-9]+[.][0-9]+'", f"appVersion: '{os.environ['PARUU_VERSION_NAME']}'", source, count=1)
+          if count != 1:
+            raise SystemExit('Could not stamp public/config.js appVersion')
+          path.write_text(updated)
+          print(f"Stamped app version {os.environ['PARUU_VERSION_NAME']} (versionCode {os.environ['PARUU_VERSION_CODE']})")
+          PY
+
+      - name: Set Gradle executable
         run: chmod +x android/gradlew
-
-      - name: Set version code
-        run: |
-          sed -i "s/versionCode 1/versionCode $((100 + ${{ github.run_number }}))/" android/app/build.gradle
 
       - name: Build APK
         run: cd android && ./gradlew assembleDebug --no-daemon
 
-      - name: Verify APK signature
+      - name: Verify package, version, and update-compatible signature
         run: |
           APK=android/app/build/outputs/apk/debug/app-debug.apk
-          test -f "$APK"
-
+          test -s "$APK"
           SDK_ROOT="${ANDROID_HOME:-${ANDROID_SDK_ROOT:-}}"
           test -n "$SDK_ROOT"
-
           APKSIGNER="$(find "$SDK_ROOT/build-tools" -type f -name apksigner | sort -V | tail -n 1)"
+          AAPT="$(find "$SDK_ROOT/build-tools" -type f -name aapt | sort -V | tail -n 1)"
           test -n "$APKSIGNER"
-
+          test -n "$AAPT"
           "$APKSIGNER" verify --verbose "$APK"
-          echo "APK size:"
+          BADGING="$("$AAPT" dump badging "$APK" | head -n 1)"
+          echo "$BADGING"
+          echo "$BADGING" | grep -F "name='com.paruu.ai'"
+          echo "$BADGING" | grep -F "versionCode='$PARUU_VERSION_CODE'"
+          echo "$BADGING" | grep -F "versionName='$PARUU_VERSION_NAME'"
+          CERT_OUTPUT="$("$APKSIGNER" verify --print-certs "$APK")"
+          echo "$CERT_OUTPUT" | grep 'certificate SHA-256 digest:'
+          ACTUAL_CERT="$(echo "$CERT_OUTPUT" | awk -F'digest: ' '/V2 Signer: certificate SHA-256 digest:/{print tolower($2); exit}' | tr -d ':')"
+          EXPECTED_CERT='a4217988f28c307f95a291a16b2602bc71aebe10010e8a25580ba4ed6dac036e'
+          test "$ACTUAL_CERT" = "$EXPECTED_CERT"
           ls -lh "$APK"
-          echo "Signing certificate:"
-          "$APKSIGNER" verify --print-certs "$APK"
 
-      - name: Upload Paruu APK
-        uses: actions/upload-artifact@v4
-        with:
-          name: Paruu-APK
-          path: android/app/build/outputs/apk/debug/app-debug.apk
-          if-no-files-found: error
+      - name: Publish direct APK release asset
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          APK=android/app/build/outputs/apk/debug/app-debug.apk
+          RELEASE_TAG="v${PARUU_VERSION_NAME}"
+          cp "$APK" PARUU.apk
+          cat > RELEASE_NOTES.md <<EOF
+          Automatic PARUU Android update.
+
+          PARUU_VERSION: ${PARUU_VERSION_NAME}
+          Android versionCode: ${PARUU_VERSION_CODE}
+          Package: com.paruu.ai
+          Signing key: existing PARUU app key (updates install over the current app).
+          Source commit: ${GITHUB_SHA}
+          EOF
+          if gh release view "$RELEASE_TAG" >/dev/null 2>&1; then
+            gh release upload "$RELEASE_TAG" PARUU.apk --clobber
+            gh release edit "$RELEASE_TAG" --title "PARUU ${PARUU_VERSION_NAME}" --notes-file RELEASE_NOTES.md --latest
+          else
+            gh release create "$RELEASE_TAG" PARUU.apk --title "PARUU ${PARUU_VERSION_NAME}" --notes-file RELEASE_NOTES.md --latest --target "$GITHUB_SHA"
+          fi
