@@ -1,6 +1,6 @@
 <!DOCTYPE html>
 <html><head><meta charset="utf-8">
-<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <title>Paruu</title>
 <style>
 body{margin:0;font-family:sans-serif;background:#1a1020;color:#fff;display:flex;flex-direction:column;height:100vh}
@@ -18,9 +18,10 @@ button{padding:12px 14px;border:0;border-radius:20px;background:#e0569a;color:#f
 @keyframes br{0%,100%{transform:scale(1);opacity:.85}50%{transform:scale(1.12);opacity:1}}
 #st{text-align:center;font-size:13px;color:var(--c);padding:8px 0 4px;transition:color .8s}
 body{--c:#e0569a;--s:3s}
-</style></head><body>
+#orb{width:170px;height:170px;border-radius:0;background:none;box-shadow:none;filter:drop-shadow(0 0 16px var(--c)) drop-shadow(0 0 40px var(--c))}</style><style>body{box-sizing:border-box;padding-top:max(env(safe-area-inset-top),32px)!important;padding-bottom:max(env(safe-area-inset-bottom),56px)!important}</style>
+</head><body>
 <div id="top">Paruu 💗</div>
-<div id="orb"></div><div id="st">sun rahi hu</div>
+<canvas id="orb" width="256" height="256"></canvas><div id="st">sun rahi hu</div>
 <div id="chat"></div>
 <div id="bar"><button id="mic">🎤</button><button id="hf">🎧</button><button id="mu">🎵</button><button id="vo">✨</button><input id="t" placeholder="Paruu se baat karo..."><button id="s">Bhejo</button></div>
 <script src="memory.js"></script>
@@ -244,4 +245,4 @@ if(!localStorage.getItem("k")){const k=prompt("Apna Gemini key yahan paste karo:
 if(!localStorage.getItem("ck")&&!localStorage.getItem("cskip")){const k=prompt("Cartesia API key (nahi hai to cancel dabao):");if(k){localStorage.setItem("ck",k.trim());const v=prompt("Cartesia Voice ID:");if(v)localStorage.setItem("cv",v.trim());}else localStorage.setItem("cskip","1");}
 add("Hii! Main Paruu hu. Bolo kya haal hai?","p");
 startAmbient();
-</script></body></html>
+</script><script src="face.js"></script></body></html>
