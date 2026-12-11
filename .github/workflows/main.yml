@@ -31,13 +31,15 @@ jobs:
           distribution: temurin
           java-version: 21
 
-      - name: Restore the existing app signing key
+      - name: Restore the signing key used by recent PARUU APKs
+        env:
+          KEYSTORE_BASE64: ${{ secrets.PARUU_KEYSTORE_BASE64 }}
         run: |
-          test -s debug.keystore
+          test -n "$KEYSTORE_BASE64"
           mkdir -p ~/.android
-          cp debug.keystore ~/.android/debug.keystore
+          printf '%s' "$KEYSTORE_BASE64" | base64 --decode > ~/.android/debug.keystore
           keytool -list -v -keystore ~/.android/debug.keystore -storepass android -alias androiddebugkey | grep -E 'Alias name:|SHA256:'
-          EXPECTED_KEY='A4:21:79:88:F2:8C:30:7F:95:A2:91:A1:6B:26:02:BC:71:AE:BE:10:01:0E:8A:25:58:0B:A4:ED:6D:AC:03:6E'
+          EXPECTED_KEY='07:5B:9A:9E:D4:4E:2C:15:22:6C:F8:C8:A5:12:8A:AC:01:D3:5D:8C:58:79:1A:03:3F:F2:FB:5B:91:5E:8F:20'
           ACTUAL_KEY="$(keytool -list -v -keystore ~/.android/debug.keystore -storepass android -alias androiddebugkey | awk '/SHA256:/{print $2; exit}')"
           test "$ACTUAL_KEY" = "$EXPECTED_KEY"
 
@@ -113,7 +115,7 @@ jobs:
           CERT_OUTPUT="$("$APKSIGNER" verify --print-certs "$APK")"
           echo "$CERT_OUTPUT" | grep 'certificate SHA-256 digest:'
           ACTUAL_CERT="$(echo "$CERT_OUTPUT" | awk -F'digest: ' '/V2 Signer: certificate SHA-256 digest:/{print tolower($2); exit}' | tr -d ':')"
-          EXPECTED_CERT='a4217988f28c307f95a291a16b2602bc71aebe10010e8a25580ba4ed6dac036e'
+          EXPECTED_CERT='075b9a9ed44e2c15226cf8c8a5128aac01d35d8c58791a033ff2fb5b915e8f20'
           test "$ACTUAL_CERT" = "$EXPECTED_CERT"
           ls -lh "$APK"
 
