@@ -1,4 +1,5 @@
 import http from 'node:http';
+import { GoogleGenAI, Modality } from '@google/genai';
 import { readFile } from 'node:fs/promises';
 import { existsSync, readFileSync } from 'node:fs';
 import path from 'node:path';
@@ -247,6 +248,38 @@ async function serveStatic(req, res) {
   }
 }
 
+async function createLiveToken(res) {
+  if (!config.geminiKey) {
+    return json(res, 503, { error: 'GEMINI_API_KEY is not configured on the server.' });
+  }
+
+  try {
+    const ai = new GoogleGenAI({
+      apiKey: config.geminiKey,
+      apiVersion: 'v1alpha',
+    });
+
+    const token = await ai.tokens.create({
+      config: {
+        uses: 1,
+        expireTime: new Date(Date.now() + 30 * 60 * 1000).toISOString(),
+        newSessionExpireTime: new Date(Date.now() + 60 * 1000).toISOString(),
+        liveConnectConstraints: {
+          model: config.liveModel,
+          config: { responseModalities: [Modality.AUDIO] },
+        },
+        lockAdditionalFields: [],
+      },
+    });
+
+    if (!token?.name) throw new Error('Gemini did not return an ephemeral token.');
+    return json(res, 200, { token: token.name, model: config.liveModel });
+  } catch (error) {
+    console.error('Live token creation failed:', error?.message || 'Unknown error');
+    return json(res, 502, { error: 'Gemini Live token creation failed. Check server logs and API access.' });
+  }
+}
+
 const server = http.createServer(async (req, res) => {
   try {
     const url = new URL(req.url, `http://${req.headers.host || 'localhost'}`);
@@ -277,7 +310,7 @@ const server = http.createServer(async (req, res) => {
           return json(res, 403, { error: 'Origin not allowed.' });
         }
       }
-      return handleLiveToken(res);
+      return createLiveToken(res);
     }
     if (req.method === 'POST' && url.pathname === '/api/agent') {
       let raw = '';
