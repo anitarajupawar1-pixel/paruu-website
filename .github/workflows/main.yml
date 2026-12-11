@@ -22,7 +22,7 @@ jobs:
       - run: npx cap sync android
       - run: chmod +x android/gradlew
       - run: mkdir -p ~/.android && cp paruu.keystore ~/.android/debug.keystore
-      - run: sed -i "s/versionCode 1/versionCode ${{ github.run_number }}/" android/app/build.gradle
+      - run: sed -i "s/versionCode 1/versionCode $((${{ github.run_number }} + 100))/" android/app/build.gradle
       - run: cd android && ./gradlew assembleDebug --no-daemon
       - name: Re-sign with Paruu key
         run: |
