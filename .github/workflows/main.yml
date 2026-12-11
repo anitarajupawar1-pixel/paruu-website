@@ -57,11 +57,18 @@ jobs:
         run: |
           APK=android/app/build/outputs/apk/debug/app-debug.apk
           test -f "$APK"
-          apksigner verify --verbose "$APK"
+
+          SDK_ROOT="${ANDROID_HOME:-${ANDROID_SDK_ROOT:-}}"
+          test -n "$SDK_ROOT"
+
+          APKSIGNER="$(find "$SDK_ROOT/build-tools" -type f -name apksigner | sort -V | tail -n 1)"
+          test -n "$APKSIGNER"
+
+          "$APKSIGNER" verify --verbose "$APK"
           echo "APK size:"
           ls -lh "$APK"
           echo "Signing certificate:"
-          apksigner verify --print-certs "$APK"
+          "$APKSIGNER" verify --print-certs "$APK"
 
       - name: Upload Paruu APK
         uses: actions/upload-artifact@v4
