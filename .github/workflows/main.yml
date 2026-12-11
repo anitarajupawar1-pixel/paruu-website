@@ -58,6 +58,8 @@ jobs:
           xml = manifest.read_text()
           if 'android.permission.RECORD_AUDIO' not in xml:
               xml = xml.replace('</manifest>', '    <uses-permission android:name="android.permission.RECORD_AUDIO" />\n</manifest>')
+          if 'android.permission.MODIFY_AUDIO_SETTINGS' not in xml:
+              xml = xml.replace('</manifest>', '    <uses-permission android:name="android.permission.MODIFY_AUDIO_SETTINGS" />\n</manifest>')
           if '<queries>' not in xml:
               queries = '''    <queries>
                   <intent><action android:name="android.speech.RecognitionService" /></intent>
