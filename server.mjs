@@ -24,6 +24,7 @@ loadDotEnv();
 const config = {
   port: Number(process.env.PORT || 4173),
   geminiKey: process.env.GEMINI_API_KEY || '',
+  liveModel: process.env.GEMINI_LIVE_MODEL || 'gemini-4-live',
   models: [
     process.env.GEMINI_MODEL || 'gemini-flash-lite-latest',
     process.env.GEMINI_FALLBACK_MODEL || 'gemini-flash-latest',
@@ -199,6 +200,34 @@ async function handleAgent(req, res, body) {
   }
 }
 
+async function handleLiveToken(res) {
+  if (!config.geminiKey) {
+    return json(res, 503, { error: 'Live voice is not configured. Add GEMINI_API_KEY to the server environment.' });
+  }
+  const now = Date.now();
+  const tokenConfig = {
+    uses: 1,
+    newSessionExpireTime: new Date(now + 5 * 60 * 1000).toISOString(),
+    expireTime: new Date(now + 30 * 60 * 1000).toISOString(),
+  };
+  try {
+    const response = await fetch('https://generativelanguage.googleapis.com/v1beta/auth_tokens', {
+      method: 'POST',
+      headers: { 'x-goog-api-key': config.geminiKey, 'Content-Type': 'application/json' },
+      body: JSON.stringify(tokenConfig),
+      signal: AbortSignal.timeout(12000),
+    });
+    const payload = await response.json().catch(() => ({}));
+    if (!response.ok || !payload.name) {
+      const message = payload?.error?.message || `Gemini token request failed (${response.status})`;
+      return json(res, response.status === 429 ? 429 : response.status >= 500 ? 503 : 502, { error: message });
+    }
+    return json(res, 200, { token: payload.name, model: config.liveModel });
+  } catch (error) {
+    return json(res, 503, { error: error.name === 'TimeoutError' ? 'Gemini token service timed out. Please try again.' : 'Could not reach Gemini token service.' });
+  }
+}
+
 function contentType(filePath) {
   const ext = path.extname(filePath).toLowerCase();
   return ({ '.html': 'text/html; charset=utf-8', '.js': 'text/javascript; charset=utf-8', '.css': 'text/css; charset=utf-8', '.svg': 'image/svg+xml', '.mp3': 'audio/mpeg', '.m4a': 'audio/mp4', '.json': 'application/json; charset=utf-8' })[ext] || 'application/octet-stream';
@@ -239,6 +268,16 @@ const server = http.createServer(async (req, res) => {
     }
     if (req.method === 'GET' && (url.pathname === '/api/status' || url.pathname === '/api/health')) {
       return json(res, 200, status());
+    }
+    if (req.method === 'POST' && url.pathname === '/api/live-token') {
+      if (req.headers.origin) {
+        const requestOrigin = req.headers.origin;
+        const sameOrigin = requestOrigin === `http://${req.headers.host}` || requestOrigin === `https://${req.headers.host}`;
+        if (!sameOrigin && (!config.allowedOrigin || requestOrigin !== config.allowedOrigin)) {
+          return json(res, 403, { error: 'Origin not allowed.' });
+        }
+      }
+      return handleLiveToken(res);
     }
     if (req.method === 'POST' && url.pathname === '/api/agent') {
       let raw = '';

@@ -58,7 +58,6 @@ CONVERSATION RULES:
   function tr(who, text) {
     if (last !== who) {
       if (who === 'you') {
-        resetBotReveal();
         you = ''; youId = 'live-user-' + Date.now() + '-' + Math.random().toString(36).slice(2);
       } else {
         bot = ''; botId = 'live-bot-' + Date.now() + '-' + Math.random().toString(36).slice(2);
@@ -73,49 +72,11 @@ CONVERSATION RULES:
       }));
     } else {
       bot += text;
-      queueBotText(text);
-    }
-  }
-
-  let botTargetText = '';
-  let botShownChars = 0;
-  let botRevealTimer = null;
-  let botAudioStartedAt = 0;
-  let botAudioEndsAt = 0;
-
-  function resetBotReveal() {
-    if (botRevealTimer) clearInterval(botRevealTimer);
-    botRevealTimer = null;
-    botTargetText = '';
-    botShownChars = 0;
-    botAudioStartedAt = 0;
-    botAudioEndsAt = 0;
-  }
-
-  function queueBotText(text) {
-    botTargetText += String(text || '');
-    if (!botTargetText) return;
-    if (!botId) botId = 'live-bot-' + Date.now() + '-' + Math.random().toString(36).slice(2);
-    if (!botAudioStartedAt && outCtx) botAudioStartedAt = outCtx.currentTime;
-    if (botRevealTimer) return;
-    botRevealTimer = setInterval(() => {
-      if (!outCtx || !botTargetText) return;
-      const duration = Math.max(0.5, botAudioEndsAt - botAudioStartedAt);
-      const elapsed = Math.max(0, outCtx.currentTime - botAudioStartedAt);
-      const progress = Math.min(1, elapsed / duration);
-      const wanted = Math.min(botTargetText.length, Math.ceil(botTargetText.length * progress));
-      if (wanted <= botShownChars) return;
-      botShownChars = wanted;
-      bot = botTargetText.slice(0, botShownChars);
       $('liveBot').textContent = bot ? 'PARUU: ' + bot : '';
       document.dispatchEvent(new CustomEvent('paruu:chat-live', {
         detail: { role: 'assistant', text: bot, id: botId }
       }));
-      if (botShownChars >= botTargetText.length) {
-        clearInterval(botRevealTimer);
-        botRevealTimer = null;
-      }
-    }, 60);
+    }
   }
 
   function toPcm16(f32, inRate) {
@@ -142,8 +103,6 @@ CONVERSATION RULES:
     const buf = outCtx.createBuffer(1, n, rate); buf.copyToChannel(f, 0);
     const src = outCtx.createBufferSource(); src.buffer = buf; const gain = outCtx.createGain(); gain.gain.value = 0.45; src.connect(gain); gain.connect(outCtx.destination);
     const t = Math.max(outCtx.currentTime + 0.05, nextTime); src.start(t); nextTime = t + buf.duration;
-    if (!botAudioStartedAt) botAudioStartedAt = t;
-    botAudioEndsAt = nextTime;
     playing.push(src); src.onended = () => { playing = playing.filter(x => x !== src); };
   }
   function stopPlayback() { playing.forEach(s => { try { s.stop(); } catch (_) {} }); playing = []; nextTime = 0; }
