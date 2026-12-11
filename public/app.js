@@ -753,6 +753,7 @@
       lead: '',
       body: `<div class="settings-icon-nav" data-settings-view="menu" role="group" aria-label="Settings menu">
         <button type="button" class="pn-node pn-settings" data-settings-open="privacy"><span class="pn-symbol">⚙</span><span><b>SETTINGS &amp; PRIVACY</b><small>PRIVACY &amp; CONTROLS</small></span></button>
+        <button type="button" class="pn-node appearance-menu-node" data-settings-open="appearance"><span class="pn-symbol">◉</span><span><b>APPEARANCE</b><small>THEMES &amp; AVATAR</small></span></button>
         <button type="button" class="pn-node" style="--c:#39eaff" data-settings-open="provider"><span class="pn-symbol">♫</span><span><b>VOICE PROVIDER</b><small>ELEVENLABS &amp; VOICE SETUP</small></span></button>
         <button type="button" class="pn-node pn-skills" data-settings-open="maintenance"><span class="pn-symbol">⟳</span><span><b>APP MAINTENANCE</b><small>UPDATES &amp; APP STATUS</small></span></button>
         <button type="button" class="pn-node pn-character" data-settings-action="voice"><span class="pn-symbol">🎙</span><span><b>VOICE</b><small>VOICE CONTROLS</small></span></button>
@@ -769,6 +770,33 @@
           <button type="button" class="pn-node pn-character" data-settings-open="microphone-permission"><span class="pn-symbol">🎙</span><span><b>MICROPHONE PERMISSION</b><small id="dialogMic">—</small></span></button>
         </div>
         <label class="settings-toggle-row"><span><strong>Reduce motion</strong><small>Pause the orb and ambient interface animations.</small></span><input class="toggle" id="motionToggle" type="checkbox" aria-label="Reduce motion" /></label>
+      </section>
+
+      <section class="settings-view appearance-settings" data-settings-view="appearance" hidden>
+        <button type="button" class="settings-back" data-settings-back>← BACK TO SETTINGS</button>
+        <h3 class="settings-section-title">APPEARANCE</h3>
+        <p class="appearance-intro">A calm, premium look in PARUU’s signature deep teal and midnight palette.</p>
+        <div class="appearance-stage">
+          <div class="appearance-orb-scene" aria-label="Animated 3D orb character preview" role="img">
+            <div class="appearance-orb"><span class="appearance-orb-core"></span><i class="appearance-orb-ring appearance-ring-one"></i><i class="appearance-orb-ring appearance-ring-two"></i></div>
+          </div>
+          <div class="appearance-identity"><span class="appearance-avatar" data-avatar-preview>✦</span><span><strong>PARUU</strong><small>YOUR 3D ORB COMPANION</small></span><span class="appearance-online"><i></i> READY</span></div>
+        </div>
+        <div class="appearance-block"><div class="appearance-heading"><strong>THEME</strong><small>Choose your atmosphere</small></div>
+          <div class="appearance-theme-grid" role="group" aria-label="Appearance theme">
+            <button class="appearance-theme-card" type="button" data-theme-choice="midnight" aria-pressed="false"><span class="appearance-theme-art theme-art-midnight"><i></i></span><strong>Midnight</strong><small>Quiet teal · signature</small></button>
+            <button class="appearance-theme-card" type="button" data-theme-choice="aurora" aria-pressed="false"><span class="appearance-theme-art theme-art-aurora"><i></i></span><strong>Aurora</strong><small>Soft jade · luminous</small></button>
+            <button class="appearance-theme-card" type="button" data-theme-choice="glacier" aria-pressed="false"><span class="appearance-theme-art theme-art-glacier"><i></i></span><strong>Glacier</strong><small>Cool cyan · minimal</small></button>
+          </div>
+        </div>
+        <div class="appearance-block"><div class="appearance-heading"><strong>AVATAR</strong><small>Keep the orb, choose its character style</small></div>
+          <div class="appearance-avatar-grid" role="group" aria-label="Orb avatar style">
+            <button class="appearance-avatar-option" type="button" data-avatar-choice="orb" aria-pressed="false"><span class="appearance-avatar avatar-orb">✦</span><span><strong>Core</strong><small>Classic orb</small></span></button>
+            <button class="appearance-avatar-option" type="button" data-avatar-choice="halo" aria-pressed="false"><span class="appearance-avatar avatar-halo">◌</span><span><strong>Halo</strong><small>Soft companion</small></span></button>
+            <button class="appearance-avatar-option" type="button" data-avatar-choice="prism" aria-pressed="false"><span class="appearance-avatar avatar-prism">◇</span><span><strong>Prism</strong><small>Facet glow</small></span></button>
+          </div>
+        </div>
+        <p class="appearance-saved" id="appearanceStatus" aria-live="polite">Your selections are saved on this device.</p>
       </section>
 
       <section class="settings-view" data-settings-view="ai-service" hidden>
@@ -930,6 +958,35 @@
         ));
       });
       showSettingsView('menu');
+      const themeNames = { midnight: 'Midnight', aurora: 'Aurora', glacier: 'Glacier' };
+      const avatarGlyphs = { orb: '✦', halo: '◌', prism: '◇' };
+      const applyAppearance = (theme, avatar, announce = false) => {
+        const safeTheme = Object.hasOwn(themeNames, theme) ? theme : 'midnight';
+        const safeAvatar = Object.hasOwn(avatarGlyphs, avatar) ? avatar : 'orb';
+        document.documentElement.dataset.paruuTheme = safeTheme;
+        document.documentElement.dataset.paruuAvatar = safeAvatar;
+        localStorage.setItem('paruu.appearance.theme', safeTheme);
+        localStorage.setItem('paruu.appearance.avatar', safeAvatar);
+        $$('[data-theme-choice]', ui.dialogContent).forEach(button => {
+          button.setAttribute('aria-pressed', String(button.dataset.themeChoice === safeTheme));
+        });
+        $$('[data-avatar-choice]', ui.dialogContent).forEach(button => {
+          button.setAttribute('aria-pressed', String(button.dataset.avatarChoice === safeAvatar));
+        });
+        const preview = $('[data-avatar-preview]', ui.dialogContent);
+        if (preview) preview.textContent = avatarGlyphs[safeAvatar];
+        const status = $('#appearanceStatus', ui.dialogContent);
+        if (status && announce) status.textContent = `${themeNames[safeTheme]} theme · ${safeAvatar} orb avatar selected. Saved on this device.`;
+      };
+      const savedTheme = localStorage.getItem('paruu.appearance.theme') || 'midnight';
+      const savedAvatar = localStorage.getItem('paruu.appearance.avatar') || 'orb';
+      applyAppearance(savedTheme, savedAvatar);
+      $$('[data-theme-choice]', ui.dialogContent).forEach(button => {
+        button.addEventListener('click', () => applyAppearance(button.dataset.themeChoice, localStorage.getItem('paruu.appearance.avatar') || 'orb', true));
+      });
+      $$('[data-avatar-choice]', ui.dialogContent).forEach(button => {
+        button.addEventListener('click', () => applyAppearance(localStorage.getItem('paruu.appearance.theme') || 'midnight', button.dataset.avatarChoice, true));
+      });
       const motionToggle = $('#motionToggle', ui.dialogContent);
       motionToggle.checked = document.documentElement.classList.contains('no-motion');
       motionToggle.addEventListener('change', () => {
