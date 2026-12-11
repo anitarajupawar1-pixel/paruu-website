@@ -1,45 +1,71 @@
 name: Build Paruu APK
+
 on:
   push:
     branches: [main]
   workflow_dispatch:
+
 jobs:
   build:
     runs-on: ubuntu-latest
+
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-node@v4
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Setup Node
+        uses: actions/setup-node@v4
         with:
           node-version: 22
-      - uses: actions/setup-java@v4
+
+      - name: Setup Java
+        uses: actions/setup-java@v4
         with:
           distribution: temurin
           java-version: 21
-      - run: npm install
-      - run: npx cap add android
-      - run: |
+
+      - name: Restore Paruu signing key
+        env:
+          KEYSTORE_BASE64: ${{ secrets.PARUU_KEYSTORE_BASE64 }}
+        run: |
+          test -n "$KEYSTORE_BASE64"
+          mkdir -p ~/.android
+          printf '%s' "$KEYSTORE_BASE64" | base64 --decode > ~/.android/debug.keystore
+          keytool -list -keystore ~/.android/debug.keystore -storepass android
+
+      - name: Install dependencies
+        run: npm ci
+
+      - name: Sync Capacitor Android
+        run: npx cap sync android
+
+      - name: Add Android permissions
+        run: |
           sed -i 's#</manifest>#<uses-permission android:name="android.permission.RECORD_AUDIO" /><queries><intent><action android:name="android.speech.RecognitionService" /></intent><intent><action android:name="android.intent.action.TTS_SERVICE" /></intent></queries></manifest>#' android/app/src/main/AndroidManifest.xml
-      - run: npx cap sync android
-      - run: chmod +x android/gradlew
-      - run: mkdir -p ~/.android && cp paruu.keystore ~/.android/debug.keystore
-      - run: sed -i "s/versionCode 1/versionCode $((${{ github.run_number }} + 100))/" android/app/build.gradle
-      - run: cd android && ./gradlew assembleDebug --no-daemon
-      - name: Re-sign with Paruu key
+
+      - name: Set executable permission
+        run: chmod +x android/gradlew
+
+      - name: Set version code
         run: |
-          APK=$(find android -name "app-debug.apk" | head -n 1)
-          ALIAS=$(keytool -list -keystore paruu.keystore -storepass android | grep PrivateKeyEntry | head -n 1 | cut -d, -f1)
-          AS=$(ls $ANDROID_HOME/build-tools/*/apksigner | sort -V | tail -n 1)
-          echo "alias: $ALIAS"
-          $AS sign --ks paruu.keystore --ks-pass pass:android --ks-key-alias "$ALIAS" --key-pass pass:android "$APK"
-      - name: Check signature
+          sed -i "s/versionCode 1/versionCode $((100 + ${{ github.run_number }}))/" android/app/build.gradle
+
+      - name: Build APK
+        run: cd android && ./gradlew assembleDebug --no-daemon
+
+      - name: Verify APK signature
         run: |
-          APK=$(find android -name "app-debug.apk" | head -n 1)
-          echo "KEYSTORE:"
-          keytool -list -keystore paruu.keystore -storepass android | grep SHA-256
-          echo "APK:"
-          keytool -printcert -jarfile "$APK" | grep SHA256
-      - uses: actions/upload-artifact@v4
+          APK=android/app/build/outputs/apk/debug/app-debug.apk
+          test -f "$APK"
+          apksigner verify --verbose "$APK"
+          echo "APK size:"
+          ls -lh "$APK"
+          echo "Signing certificate:"
+          apksigner verify --print-certs "$APK"
+
+      - name: Upload Paruu APK
+        uses: actions/upload-artifact@v4
         with:
           name: Paruu-APK
-          path: "**/*.apk"
+          path: android/app/build/outputs/apk/debug/app-debug.apk
           if-no-files-found: error
