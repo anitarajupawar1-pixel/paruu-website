@@ -77,7 +77,7 @@
     muted: { label: 'MUTED', mode: 'INPUT PAUSED', title: 'Microphone is off.', sub: 'Gemini Live microphone is off. Start voice input whenever you are ready.' },
     error: { label: 'ERROR', mode: 'CHECK INPUT', title: 'Microphone unavailable.', sub: 'Check browser permission or device availability, then try again.' },
     thinking: { label: 'THINKING', mode: 'AI PROCESSING', title: 'Working through it.', sub: 'This state appears when an AI service reports that it is processing.' },
-    speaking: { label: 'SPEAKING', mode: 'VOICE OUTPUT', title: 'Speaking to you.', sub: 'PARUU is speaking through the connected voice service.' },
+    speaking: { label: 'SPEAKING', mode: 'VOICE OUTPUT', title: 'Speaking to you.', sub: 'MOON is speaking through the connected voice service.' },
   };
 
   function setState(next) {
@@ -184,10 +184,10 @@
   }
 
   function microphoneFailureMessage(error) {
-    if (!isSecureMicrophoneContext()) return 'Microphone access requires a secure HTTPS page. Open the HTTPS PARUU link and try again.';
+    if (!isSecureMicrophoneContext()) return 'Microphone access requires a secure HTTPS page. Open the HTTPS MOON link and try again.';
     if (error?.name === 'NotAllowedError' || error?.name === 'SecurityError') {
       return microphoneBlockedByPolicy()
-        ? 'This embedded view blocks microphone access. Open PARUU directly in Chrome, allow the microphone for the site, and try again.'
+        ? 'This embedded view blocks microphone access. Open MOON directly in Chrome, allow the microphone for the site, and try again.'
         : 'Microphone permission is blocked. Set this site to Allow in browser permissions, then check Android Settings → Apps → your browser → Permissions → Microphone and reload.';
     }
     if (error?.name === 'NotFoundError') return 'No microphone was found. Connect or enable a microphone, then try again.';
@@ -209,7 +209,7 @@
       liveButton.click();
       return;
     }
-    showToast('Gemini Live voice is not available. Reload PARUU and try again.');
+    showToast('Gemini Live voice is not available. Reload MOON and try again.');
   }
 
   function appendConversationMessage(role, text) {
@@ -228,7 +228,7 @@
     const message = document.createElement('article');
     message.className = `conversation-message is-${role}`;
     const label = document.createElement('strong');
-    label.textContent = role === 'user' ? 'आपने कहा' : 'PARUU';
+    label.textContent = role === 'user' ? 'You said' : 'MOON';
     const content = document.createElement('p');
     content.textContent = text;
     message.append(label, content);
@@ -272,7 +272,7 @@
         message.className = `conversation-message is-${role}`;
         message.dataset.liveId = id;
         const label = document.createElement('strong');
-        label.textContent = role === 'user' ? 'आपने कहा' : 'PARUU';
+        label.textContent = role === 'user' ? 'You said' : 'MOON';
         const content = document.createElement('p');
         message.append(label, content);
         target.append(message);
@@ -291,7 +291,7 @@
         item.className = 'pn-item';
         item.dataset.liveId = id;
         const label = document.createElement('strong');
-        label.textContent = role === 'user' ? 'आपने कहा' : 'PARUU';
+        label.textContent = role === 'user' ? 'You said' : 'MOON';
         const content = document.createElement('p');
         item.append(label, content);
         historyList.append(item);
@@ -334,7 +334,7 @@
 
   async function sendAgentMessage(text) {
     const subline = $('#assistantSubline');
-    if (subline) subline.textContent = 'PARUU is thinking…';
+    if (subline) subline.textContent = 'MOON is thinking…';
     setState('thinking');
     try {
       const response = await fetch(`${AGENT_API_BASE}/api/agent`, {
@@ -354,7 +354,7 @@
       setState('error');
       if (subline) subline.textContent = error.message.includes('OPENAI_API_KEY')
         ? 'OpenAI backend is not configured yet. Add OPENAI_API_KEY on the server.'
-        : 'PARUU could not reach the secure agent backend.';
+        : 'MOON could not reach the secure agent backend.';
       showToast(error.message);
     }
   }
@@ -369,22 +369,22 @@
     select.replaceChildren();
     if (!state.speechVoices.length) {
       select.add(new Option('Browser default (no listed voices)', ''));
-      if (status) status.textContent = 'इस browser में voice सूची उपलब्ध नहीं है। Default voice से नमूना आज़मा सकते हैं।';
+      if (status) status.textContent = 'Is browser mein voice list available nahi hai. Default voice se sample try kar sakte hain.';
       return;
     }
     state.speechVoices.slice().sort((a, b) => Number(b.lang.toLowerCase().startsWith('hi')) - Number(a.lang.toLowerCase().startsWith('hi')))
       .forEach(voice => select.add(new Option(`${voice.name} · ${voice.lang}`, voice.voiceURI)));
     if (state.speechVoices.some(voice => voice.voiceURI === selected)) select.value = selected;
-    if (status) status.textContent = `${state.speechVoices.length} browser voice(s) उपलब्ध हैं। Hindi voices पहले दिखाई गई हैं।`;
+    if (status) status.textContent = `${state.speechVoices.length} browser voice(s) available hain. Hindi voices pehle dikhayi gayi hain.`;
   }
 
   function speakPreview() {
     const elevenLabs = getElevenLabsSettings();
     if (elevenLabs.apiKey && elevenLabs.voiceId) {
       const lang = selectedLanguage();
-      const sample = lang === 'hi-IN' ? 'नमस्ते, मैं पारू हूँ। आज मैं आपकी किस तरह मदद कर सकती हूँ?'
-        : lang === 'en-IN' ? 'Hello, I am Paruu. How can I help you today?'
-          : 'Namaste, main Paruu hoon. Aaj main aapki kis tarah madad kar sakti hoon?';
+      const sample = lang === 'hi-IN' ? 'Namaste, main MOON hoon. Aaj main aapki kis tarah madad kar sakti hoon?'
+        : lang === 'en-IN' ? 'Hello, I am Moon. How can I help you today?'
+          : 'Hello, main Moon hoon. Aaj main aapki kis tarah madad kar sakti hoon?';
       speakWithElevenLabs(sample);
       return;
     }
@@ -394,9 +394,9 @@
     }
     window.speechSynthesis.cancel();
     const lang = selectedLanguage();
-    const sample = lang === 'hi-IN' ? 'नमस्ते, मैं पारू हूँ। आज मैं आपकी किस तरह मदद कर सकती हूँ?'
-      : lang === 'en-IN' ? 'Hello, I am Paruu. How can I help you today?'
-        : 'Namaste, main Paruu hoon. Aaj main aapki kis tarah madad kar sakti hoon?';
+    const sample = lang === 'hi-IN' ? 'Namaste, main MOON hoon. Aaj main aapki kis tarah madad kar sakti hoon?'
+      : lang === 'en-IN' ? 'Hello, I am Moon. How can I help you today?'
+        : 'Hello, main Moon hoon. Aaj main aapki kis tarah madad kar sakti hoon?';
     const utterance = new SpeechSynthesisUtterance(sample);
     utterance.lang = lang;
     utterance.rate = 0.92;
@@ -508,7 +508,7 @@
     try {
       const response = await fetch(RELEASES_API, { headers: { Accept: 'application/vnd.github+json' } });
       if (response.status === 404) {
-        setUpdateStatus(`You’re on PARUU v${APP_VERSION}. No APK release has been published yet.`);
+        setUpdateStatus(`You’re on MOON v${APP_VERSION}. No APK release has been published yet.`);
         return;
       }
       if (!response.ok) throw new Error(`GitHub returned ${response.status}`);
@@ -521,7 +521,7 @@
       state.update.releaseUrl = release.html_url || '';
       const newer = isNewerVersion(latestVersion, APP_VERSION);
       if (!newer) {
-        setUpdateStatus(`You’re on the latest PARUU version (v${APP_VERSION}).`);
+        setUpdateStatus(`You’re on the latest MOON version (v${APP_VERSION}).`);
         return;
       }
       setUpdateStatus(`Update v${latestVersion} is available${apkAsset ? '.' : ' on GitHub Releases.'}`, 'good');
@@ -609,7 +609,7 @@
   function renderMusicState() {
     const playing = state.musicEnabled && !ui.backgroundMusic.paused;
     ui.musicToggle.setAttribute('aria-pressed', String(playing));
-    ui.musicToggle.setAttribute('aria-label', playing ? 'Pause PARUU ambience' : 'Start PARUU ambience');
+    ui.musicToggle.setAttribute('aria-label', playing ? 'Pause MOON ambience' : 'Start MOON ambience');
     ui.musicToggleText.textContent = playing ? 'Ambience on' : 'Ambience off';
     ui.musicToggle.classList.toggle('is-playing', playing);
   }
@@ -710,23 +710,23 @@
     memory: {
 
       title: 'Memory',
-      lead: 'PARUU ki important preferences is device ke browser mein locally save hoti hain.',
+      lead: 'MOON ki important preferences is device ke browser mein locally save hoti hain.',
       body: `<div class="provider-setup"><label class="voice-field"><span>Save a memory</span><input id="memoryInput" maxlength="240" placeholder="Mujhe Hindi mein jawab dena pasand hai…" /></label><div class="voice-actions"><button class="dialog-action" id="saveMemory" type="button">Save memory</button><button class="dialog-action" id="clearMemories" type="button">Clear memories</button></div><p id="memoryStatus" class="voice-help" aria-live="polite"></p><div id="memoryList" class="dialog-status-list"></div></div><div class="dialog-note">Memory browser-local hai. API key ya private credential yahan save nahi kiye jaate.</div>`,
     },
     skills: {
       title: 'Skills',
-      lead: 'PARUU ke connected safe tools ko yahan se test karein.',
+      lead: 'MOON ke connected safe tools ko yahan se test karein.',
       body: `<div class="provider-setup"><p class="voice-help">Gemini agent currently time aur app-status tools use kar sakta hai.</p><div class="voice-actions"><button class="dialog-action" id="runTimeSkill" type="button">Get current time</button><button class="dialog-action" id="runStatusSkill" type="button">Check app status</button></div><p id="skillStatus" class="voice-help" aria-live="polite">Ready.</p></div><div class="dialog-note">Sensitive actions ke liye future tools confirmation maangenge.</div>`,
     },
     character: {
       title: 'Character',
-      lead: 'PARUU ka naam aur conversation personality set karein.',
-      body: `<div class="provider-setup"><label class="voice-field"><span>Assistant name</span><input id="personaNameInput" maxlength="32" placeholder="PARUU" /></label><button class="dialog-action" id="savePersona" type="button">Save character</button><p id="personaStatus" class="voice-help" aria-live="polite"></p></div><div class="dialog-note">Name HUD status line aur future voice replies mein use hoga.</div>`,
+      lead: 'MOON ka naam aur conversation personality set karein.',
+      body: `<div class="provider-setup"><label class="voice-field"><span>Assistant name</span><input id="personaNameInput" maxlength="32" placeholder="MOON" /></label><button class="dialog-action" id="savePersona" type="button">Save character</button><p id="personaStatus" class="voice-help" aria-live="polite"></p></div><div class="dialog-note">Name HUD status line aur future voice replies mein use hoga.</div>`,
     },
     conversation: {
       title: 'Your conversation',
-      lead: 'Ask PARUU by voice or type a message below. The browser calls the secure agent backend; provider API keys stay on the server.',
-      body: `<div class="conversation-thread dialog-chat-history" id="agentHistory" aria-live="polite"><div class="no-messages"><strong>Start a conversation</strong><p>Use the microphone or type a message. PARUU will answer here.</p></div></div><form class="agent-compose" id="agentCompose"><input id="agentInput" type="text" maxlength="4000" placeholder="PARUU, aaj ka plan batao…" autocomplete="off" /><button class="dialog-action" type="submit">Send</button></form><div class="dialog-note">The agent backend executes only the safe tools configured on the server. API keys are never sent from this browser.</div>`,
+      lead: 'Ask MOON by voice or type a message below. The browser calls the secure agent backend; provider API keys stay on the server.',
+      body: `<div class="conversation-thread dialog-chat-history" id="agentHistory" aria-live="polite"><div class="no-messages"><strong>Start a conversation</strong><p>Use the microphone or type a message. MOON will answer here.</p></div></div><form class="agent-compose" id="agentCompose"><input id="agentInput" type="text" maxlength="4000" placeholder="MOON, aaj ka plan batao…" autocomplete="off" /><button class="dialog-action" type="submit">Send</button></form><div class="dialog-note">The agent backend executes only the safe tools configured on the server. API keys are never sent from this browser.</div>`,
 
     },
     voice: {
@@ -734,19 +734,19 @@
       lead: 'Choose Hindi or English input and preview a voice supplied by this browser.',
       body: `<div class="voice-controls">
         <div class="voice-capabilities"><p id="recognitionStatus" class="voice-help"></p><p id="speechStatus" class="voice-help"></p></div>
-        <label class="voice-field"><span>Language</span><select id="voiceLanguage"><option value="hi-IN">Hindi · भारत</option><option value="en-IN">English · India</option><option value="en-US">English · US</option></select></label>
+        <label class="voice-field"><span>Language</span><select id="voiceLanguage"><option value="hi-IN">Hindi · India</option><option value="en-IN">English · India</option><option value="en-US">English · US</option></select></label>
         <label class="voice-field"><span>Browser voice</span><select id="voiceChoice" aria-label="Browser speech voice"><option>Loading browser voices…</option></select></label>
         <p id="voiceStatus" class="voice-help" aria-live="polite">Checking browser voice support…</p>
         <div class="voice-actions"><button class="dialog-action" id="voiceListen" type="button">Start Hindi voice input</button><button class="dialog-action" id="voiceTest" type="button">Play voice sample</button></div>
         <section class="voice-reference" aria-label="Original reference recording">
           <div class="voice-reference-heading"><strong>Original reference recording</strong><span>VOICE + MUSIC</span></div>
-          <p>मूल audio में दोनों speakers और background music साथ हैं। इसे केवल Play दबाने पर सुनें।</p>
+          <p>Original audio mein dono speakers aur background music saath hain. Ise sirf Play dabane par sunein.</p>
           <audio id="voiceReference" controls preload="none" aria-label="Play the exact original recording with both speakers and music">
             <source src="/assets/paruu-voice-reference.m4a" type="audio/mp4">
-            आपका browser audio playback support नहीं करता।
+            Aapka browser audio playback support nahi karta.
           </audio>
         </section>
-      </div><div class="dialog-note">यह browser की built-in speech सुविधा है, Android provider नहीं। Reference player मूल recording चलाता है; यह voice cloning या लगातार background music नहीं है। Speech recognition browser के अपने service/privacy नियमों पर निर्भर हो सकती है; text अपने आप OpenAI को नहीं भेजा जाता।</div>`,
+      </div><div class="dialog-note">Yeh browser ki built-in speech facility hai, Android provider nahi. Reference player original recording chalata hai; yeh voice cloning ya continuous background music nahi hai. Speech recognition browser ke apne service aur privacy rules par depend kar sakti hai.</div>`,
     },
     settings: {
       title: '',
@@ -775,12 +775,12 @@
       <section class="settings-view appearance-settings" data-settings-view="appearance" hidden>
         <button type="button" class="settings-back" data-settings-back>← BACK TO SETTINGS</button>
         <h3 class="settings-section-title">APPEARANCE</h3>
-        <p class="appearance-intro">A calm, premium look in PARUU’s signature deep teal and midnight palette.</p>
+        <p class="appearance-intro">A calm, premium look in MOON’s signature deep teal and midnight palette.</p>
         <div class="appearance-stage">
           <div class="appearance-orb-scene" aria-label="Animated 3D orb character preview" role="img">
             <div class="appearance-orb"><span class="appearance-orb-core"></span><i class="appearance-orb-ring appearance-ring-one"></i><i class="appearance-orb-ring appearance-ring-two"></i></div>
           </div>
-          <div class="appearance-identity"><span class="appearance-avatar" data-avatar-preview>✦</span><span><strong>PARUU</strong><small>YOUR 3D ORB COMPANION</small></span><span class="appearance-online"><i></i> READY</span></div>
+          <div class="appearance-identity"><span class="appearance-avatar" data-avatar-preview>✦</span><span><strong>MOON</strong><small>YOUR 3D ORB COMPANION</small></span><span class="appearance-online"><i></i> READY</span></div>
         </div>
         <div class="appearance-block"><div class="appearance-heading"><strong>THEME</strong><small>Choose your atmosphere</small></div>
           <div class="appearance-theme-grid" role="group" aria-label="Appearance theme">
@@ -840,7 +840,7 @@
         <button type="button" class="settings-back" data-settings-back>← BACK</button>
         <h3 class="settings-section-title">APP MAINTENANCE</h3>
         <section class="provider-setup update-setup" aria-labelledby="updateHeading">
-          <div class="provider-setup-heading"><div><h3 id="updateHeading">PARUU updates</h3></div><span class="provider-badge">v${APP_VERSION}</span></div>
+          <div class="provider-setup-heading"><div><h3 id="updateHeading">MOON updates</h3></div><span class="provider-badge">v${APP_VERSION}</span></div>
           <p id="updateStatus" class="voice-help">Check GitHub Releases for a newer APK.</p>
           <div class="voice-actions"><button class="dialog-action" id="checkForUpdates" type="button">Check for updates</button><button class="dialog-action" id="downloadUpdate" type="button" disabled>Download update</button></div>
           <p class="provider-security-note">An update can install over the old app only when the APK keeps the same app ID and signing key and has a higher Android versionCode. Uninstalling is not required in that case.</p>
@@ -857,8 +857,8 @@
     if (name === 'voice') {
       const microphoneAvailable = Boolean(navigator.mediaDevices?.getUserMedia);
       const synthAvailable = Boolean(window.speechSynthesis && window.SpeechSynthesisUtterance);
-      $('#recognitionStatus', ui.dialogContent).textContent = `Gemini Live microphone: ${microphoneAvailable ? 'उपलब्ध; tap पर permission माँगी जाएगी' : 'इस browser में उपलब्ध नहीं'}`;
-      $('#speechStatus', ui.dialogContent).textContent = `Speech output: ${synthAvailable ? 'इस browser में उपलब्ध' : 'इस browser में उपलब्ध नहीं'}`;
+      $('#recognitionStatus', ui.dialogContent).textContent = `Gemini Live microphone: ${microphoneAvailable ? 'Available; tap karne par permission maangi jayegi' : 'Is browser mein available nahi'}`;
+      $('#speechStatus', ui.dialogContent).textContent = `Speech output: ${synthAvailable ? 'Is browser mein available' : 'Is browser mein available nahi'}`;
       const voiceListen = $('#voiceListen', ui.dialogContent);
       voiceListen.dataset.idleLabel = `Start ${selectedLanguage() === 'hi-IN' ? 'Hindi' : 'English'} voice input`;
       voiceListen.textContent = state.liveActive ? 'Stop Gemini Live' : voiceListen.dataset.idleLabel;
@@ -889,13 +889,13 @@
       $('#clearMemories', ui.dialogContent)?.addEventListener('click', () => { localStorage.removeItem('paruu.memories'); $('#memoryStatus', ui.dialogContent).textContent = 'Memories cleared.'; renderMemories(); });
     }
     if (name === 'skills') {
-      const runSkill = prompt => { $('#skillStatus', ui.dialogContent).textContent = 'PARUU is working…'; appendConversationMessage('user', prompt); sendAgentMessage(prompt); $('#skillStatus', ui.dialogContent).textContent = 'Request sent to Gemini agent.'; };
-      $('#runTimeSkill', ui.dialogContent)?.addEventListener('click', () => runSkill('PARUU, current time aur date batao.'));
-      $('#runStatusSkill', ui.dialogContent)?.addEventListener('click', () => runSkill('PARUU, app status check karke batao.'));
+      const runSkill = prompt => { $('#skillStatus', ui.dialogContent).textContent = 'MOON is working…'; appendConversationMessage('user', prompt); sendAgentMessage(prompt); $('#skillStatus', ui.dialogContent).textContent = 'Request sent to Gemini agent.'; };
+      $('#runTimeSkill', ui.dialogContent)?.addEventListener('click', () => runSkill('MOON, current time aur date batao.'));
+      $('#runStatusSkill', ui.dialogContent)?.addEventListener('click', () => runSkill('MOON, app status check karke batao.'));
     }
     if (name === 'character') {
-      const input = $('#personaNameInput', ui.dialogContent); if (input) input.value = localStorage.getItem('paruu.personaName') || 'PARUU';
-      $('#savePersona', ui.dialogContent)?.addEventListener('click', () => { const name = input?.value.trim() || 'PARUU'; localStorage.setItem('paruu.personaName', name); window.setParuuHudPersonaName?.(name); $('#personaStatus', ui.dialogContent).textContent = `${name} character saved.`; });
+      const input = $('#personaNameInput', ui.dialogContent); if (input) input.value = localStorage.getItem('paruu.personaName') || 'MOON';
+      $('#savePersona', ui.dialogContent)?.addEventListener('click', () => { const name = input?.value.trim() || 'MOON'; localStorage.setItem('paruu.personaName', name); window.setParuuHudPersonaName?.(name); $('#personaStatus', ui.dialogContent).textContent = `${name} character saved.`; });
     }
     if (name === 'conversation') {
       const chatHistory = $('#agentHistory', ui.dialogContent);
@@ -910,7 +910,7 @@
             message.className = `conversation-message is-${entry.role === 'user' ? 'user' : 'assistant'}`;
             if (entry.id) message.dataset.liveId = entry.id;
             const label = document.createElement('strong');
-            label.textContent = entry.role === 'user' ? 'आपने कहा' : 'PARUU';
+            label.textContent = entry.role === 'user' ? 'You said' : 'MOON';
             const content = document.createElement('p');
             content.textContent = entry.text || '';
             message.append(label, content);
@@ -1011,7 +1011,7 @@
           return;
         }
         state.elevenLabs = { apiKey, voiceId };
-        speakWithElevenLabs('नमस्ते, मैं पारू हूँ। यह Palak M voice का test है।');
+        speakWithElevenLabs('Namaste, main MOON hoon. Yeh female voice ka test hai.');
       });
       $('#checkForUpdates', ui.dialogContent).addEventListener('click', checkForUpdates);
       $('#downloadUpdate', ui.dialogContent).addEventListener('click', downloadUpdate);
@@ -1045,7 +1045,7 @@
     stopMicrophone('muted');
     window.onTerminate?.();
     window.setParuuHudState?.('idle');
-    showToast('PARUU session terminated.');
+    showToast('MOON session terminated.');
   });
   ui.musicToggle.addEventListener('click', toggleMusic);
   ui.backgroundMusic.addEventListener('play', renderMusicState);
